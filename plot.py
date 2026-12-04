@@ -44,7 +44,7 @@ def make_plots():
 
     panels = [
         ("rare_caught_pct", "A. Rare Attacks Caught (avg across 5 rarest)", "Caught (%)"),
-        ("total_time_s", "B. Fit + Predict Wall Time", "Seconds (log scale)"),
+        ("total_time_s", "B. Reported Fit + Predict Time", "Seconds (log scale)"),
     ]
     for ax, (col, title, ylabel) in zip(axes, panels):
         for model, grp in df.groupby("model"):

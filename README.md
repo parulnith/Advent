@@ -14,13 +14,13 @@ On the same held-out test set, TabPFN-4's average detection rate across the five
 
 In real network logs, almost every connection is normal traffic, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one can lead to a data breach or downtime.
 
-When models force you to downsample to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in the training data. Here I pass all **10 million rows in the prepared training pool** directly into **TabPFN-4** without downsampling or generating synthetic rows.
+When models force you to shrink the dataset to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in training. Here I pass **all 10M rows in the prepared training pool (capped at TabPFN-4's 10M-row limit after the stratified split)** directly into **TabPFN-4**, without generating synthetic rows.
 
 ## Dataset & setup
 
 I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) · [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)), which has **16.2 million network flows** across **15 traffic types** (normal traffic plus 14 attack types).
 
-[`preprocess.py`](preprocess.py) downloads all 10 CSV files (~6.9 GB) and cleans them with DuckDB (removes duplicate mid-file headers, fixes `"Infinity"`/`"NaN"` strings, drops IP/ID/timestamp columns and 8 all-zero columns → **70 numeric features**). It then creates a stratified 80/20 split (`seed=42`) of **held-out flows from the same 10 capture days**: a **10M-row** shuffled training pool and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
+[`preprocess.py`](preprocess.py) downloads all 10 CSV files (~6.9 GB) and cleans them with DuckDB (removes duplicate mid-file headers, fixes `"Infinity"`/`"NaN"` strings, drops IP/ID/timestamp columns and 8 all-zero columns → **70 numeric features**). It then creates a stratified 80/20 split (`seed=42`) of **held-out flows from the same 10 capture days**: a shuffled training pool **capped at 10,000,000 rows after the split** and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
 
 In realistic random slices of the training pool, here is how many examples of the rarest attacks appear:
 
@@ -52,13 +52,13 @@ All models were scored on the exact same held-out test set:
 | TabPFN-4 (default) | 500,000 | 98.42% | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
 | **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
-At the shared **500k** scale, TabPFN-4 is **12× faster than TabPFN-3.5** (`43.1s` vs. `523.2s`) while catching **+9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and beats tuned XGBoost by **+19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows lifts rare-attack detection further to **83.6%**.
+At the shared **500k** scale, TabPFN-4 is **12× faster than TabPFN-3.5** in recorded total time (`43.1s` vs. `523.2s`) while catching **+9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and beats tuned XGBoost by **+19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows in the prepared training pool lifts rare-attack detection further to **83.6%**.
 
-*Timings:* Upload/fit and local XGBoost were timed with `time.perf_counter()` (Ubuntu 24.04, 2-core CPU, 8 GB RAM); TabPFN GPU predict times use `last_predict_timings['predict_s']`. Full raw outputs are in [`results/summary.csv`](results/summary.csv) and [`results/benchmark_results.json`](results/benchmark_results.json).
+*Timings:* Hosted totals combine client-side upload/fit (`time.perf_counter()`) with server-reported GPU prediction time (`last_predict_timings['predict_s']`). Local XGBoost fit and predict were timed with `time.perf_counter()` (Ubuntu 24.04, 2-core CPU, 8 GB RAM). Full raw outputs are in [`results/summary.csv`](results/summary.csv) and [`results/benchmark_results.json`](results/benchmark_results.json).
 
-## Rerun from scratch
+## Rerun the benchmarks
 
-Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 7 benchmarks from scratch:
+Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 7 benchmarks (ignoring saved JSON results while reusing any cached local Parquet files or server checkpoints unless deleted):
 
 ```bash
 pip install -r requirements.txt
