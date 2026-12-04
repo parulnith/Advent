@@ -75,7 +75,7 @@ This is the main chart of the project. Each row is a traffic class (rarest at th
 | TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 94.3% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
 | **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **94.4%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
-*(Timings for TabPFN are end-to-end API wall times: upload/fit plus the server's reported GPU prediction time. Local XGBoost was timed on the same machine's 2-core CPU.)*
+*(How timings were measured: for TabPFN, `Upload / fit time` is wall-clock `time.perf_counter()` including Parquet upload, and `Predict time` is the server-reported GPU time from `last_predict_timings['predict_s']`—or wall-clock polling for smaller runs. For XGBoost, fit and predict were timed with `time.perf_counter()` on the same Ubuntu 24.04 machine: 2-core x86_64 CPU, 8 GB RAM. Full raw logs and per-class numbers are saved in `results/benchmark_results.json` and `results/summary.csv`.)*
 
 ### Closer look at the 5 rarest attacks
 
@@ -101,28 +101,25 @@ This is the main chart of the project. Each row is a traffic class (rarest at th
 - **`DDOS attack-LOIC-UDP` dipped at 10M.** Recall on LOIC-UDP dropped from 95.7% at 500k to 65.0% at 10M (though precision stayed at 100%, so F1 was 78.8%), likely because the benign and LOIC-HTTP classes become so large at 10M rows. Passing `sample_weight` in TabPFN-4 would be a natural next thing to try here.
 - **Runtime trade-off.** Passing 10M rows × 70 columns took ~26.4 minutes total (1.7 min upload + 24.7 min GPU inference). That is great for a batch or nightly model, while local XGBoost is still much faster (~1.3s) if you need repeated low-latency scoring without caching.
 
-## How to run it yourself
+## How to rerun everything in one command
 
-Everything downloads directly from public AWS Open Data (no Kaggle keys or logins needed) and runs from one script:
+Everything downloads straight from public AWS Open Data (no logins or Kaggle keys needed):
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 1. Download the 10 public CSVs (~6.9 GB) and build the cleaned Parquet splits
+export PRIORLABS_API_KEY="your_prior_labs_api_key"
+python run.py reproduce
+```
+
+`python run.py reproduce` runs the whole pipeline end-to-end: downloads all 10 CSVs (~6.9 GB), cleans and builds the deterministic `seed=42` splits in DuckDB, runs TabPFN-4 (`100k`, `500k`, `10M`), TabPFN-3.5 (`100k`, `500k`), and tuned XGBoost (`100k`, `500k`), saves all metrics, and regenerates all three plots.
+
+If you want to check API token usage *before* spending any credits, you can also run a free dry run first:
+
+```bash
 python run.py download
 python run.py prepare
-
-# 2. Optional: check API token costs before spending any credits
-export PRIORLABS_API_KEY="your_prior_labs_api_key"
 python run.py estimate-cost --scales 100000,500000,10000000
-
-# 3. Run the benchmarks (saves after each run and checkpoints large API jobs)
-python run.py benchmark --models tabpfn_4 --scales 100000,500000,10000000
-python run.py benchmark --models tabpfn_3_5,xgboost_tuned --scales 100000,500000
-
-# 4. Regenerate the plots and summary tables
-python run.py plot
-python run.py report
 ```

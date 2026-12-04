@@ -268,6 +268,29 @@ def cmd_all(args: argparse.Namespace) -> None:
     cmd_report(args)
 
 
+def cmd_reproduce(args: argparse.Namespace) -> None:
+    """Reproduce the exact published benchmark (100k/500k/10M TabPFN-4 + 100k/500k TabPFN-3.5 & XGBoost)."""
+    dl_args = argparse.Namespace(fast_9days=False, force=args.force)
+    cmd_download(dl_args)
+    cmd_prepare(dl_args)
+
+    for models, scales in (
+        ("tabpfn_4", "100000,500000,10000000"),
+        ("tabpfn_3_5,xgboost_tuned", "100000,500000"),
+    ):
+        bm_args = argparse.Namespace(
+            models=models,
+            scales=scales,
+            n_estimators=None,
+            resume=args.resume,
+            overwrite=args.overwrite,
+        )
+        cmd_benchmark(bm_args)
+
+    cmd_plot(args)
+    cmd_report(args)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Advent of TabPFN-4 Day 1 — Rare Cyberattack Detection on CSE-CIC-IDS2018 (up to 10M rows)."
@@ -308,6 +331,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rep = sub.add_parser("report", help="Print Markdown summary and rare-attack recall tables.")
     p_rep.set_defaults(func=cmd_report)
+
+    p_rep_all = sub.add_parser(
+        "reproduce",
+        help="One command to download, prepare, run the exact published 100k/500k/10M matrix, plot, and report.",
+    )
+    p_rep_all.add_argument("--force", action="store_true")
+    p_rep_all.add_argument("--no-resume", dest="resume", action="store_false", default=True)
+    p_rep_all.add_argument("--overwrite", action="store_true")
+    p_rep_all.set_defaults(func=cmd_reproduce)
 
     p_all = sub.add_parser("all", help="Run download -> prepare -> benchmark -> plot -> report end-to-end.")
     p_all.add_argument("--fast-9days", action="store_true")
