@@ -33,7 +33,7 @@ Across all 10 days of CSV logs, there are **16.2 million network flows** labeled
 
 ## Data preprocessing and setup
 
-The full preprocessing logic is in [`preprocess.py`](preprocess.py) (which calls [`src/data.py`](src/data.py)) and runs through DuckDB so it stays within normal laptop memory:
+The full preprocessing logic is in [`preprocess.py`](preprocess.py) and runs through DuckDB so it stays within normal laptop memory:
 
 1. Downloads all 10 official CSV files (~6.9 GB) from public AWS Open Data.
 2. Strips repeated header lines that appear mid-file in a few of the raw CSVs.
@@ -97,12 +97,11 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 export PRIORLABS_API_KEY="your_prior_labs_api_key"
-python run.py reproduce
+python run.py
 ```
 
-Or run preprocessing on its own first and inspect API token costs before spending any credits:
+To check API token costs without spending credits first:
 
 ```bash
-python preprocess.py
-python run.py estimate-cost --scales 100000,500000,10000000
+python run.py --estimate-cost
 ```
