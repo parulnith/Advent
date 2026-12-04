@@ -89,13 +89,6 @@ Notice that overall **Accuracy** stays at `0.984` for all three models, while **
 | TabPFN-4 | 500k | 0.0% (`n=1`) | 95.7% (`n=10`) | 68.3% (`n=18`) | 95.7% (`n=52`) | 100.0% (`n=356`) |
 | **TabPFN-4** | **10M** | **72.2%** (`n=53`) | **100.0%** (`n=140`) | **80.5%** (`n=364`) | 65.0% (`n=1,069`) | **100.0%** (`n=6,795`) |
 
-## A few honest notes & limitations
-
-- At `500k` rows, TabPFN-4 was **12× faster than TabPFN-3.5** (`43.1s` vs `523.2s`) with higher rare-attack recall, and at `10M` rows it caught **72.2% of SQL injections** and **100% of XSS** without tuning.
-- `Infilteration` stayed low (`3.6%` recall even with `100,026` training rows) across every model because those attacks happen mostly on the host machine and look almost identical to normal traffic in network-flow logs.
-- `DDOS attack-LOIC-UDP` recall dropped from `95.7%` at `500k` to `65.0%` at `10M` (precision stayed `100%`), likely because the benign class grows to 8.3M rows; using `sample_weight` in TabPFN-4 would be a logical next step.
-- Running `10M × 70` took ~26.4 minutes total, which fits a batch or nightly job well; for instant repeated scoring on smaller slices, local XGBoost (~1.3s predict) or TabPFN KV caching is faster.
-
 ## How to rerun everything in one command
 
 ```bash
