@@ -98,26 +98,27 @@ def make_plots():
     fig.savefig(PLOTS_DIR / "02_rare_attacks_by_scale.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 3. Best-scale model comparison
-    best = df.groupby("model", as_index=False).last()
+    # 3. Best-scale model comparison (Macro-F1 & Rare-Attack Recall; Accuracy stays in summary table)
+    order = ["xgboost_tuned", "tabpfn_3_5", "tabpfn_4"]
+    best_by_model = {m: grp.iloc[-1] for m, grp in df.groupby("model")}
     comp_rows = [
         {
-            "Model": f"{STYLES[r['model']][0]}\n({fmt_rows(int(r['n_train']))})",
-            "Accuracy": r["accuracy"],
-            "Macro-F1 (15 classes)": r["macro_f1"],
-            "Avg Rare-Attack Recall": r["rare_recall"],
+            "Model": f"{STYLES[m][0]}\n({fmt_rows(int(best_by_model[m]['n_train']))})",
+            "Macro-F1 (15 classes)": best_by_model[m]["macro_f1"],
+            "Avg Rare-Attack Recall": best_by_model[m]["rare_recall"],
         }
-        for _, r in best.iterrows()
+        for m in order
+        if m in best_by_model
     ]
     comp_df = pd.DataFrame(comp_rows).melt(id_vars="Model", var_name="Metric", value_name="Score")
-    fig, ax = plt.subplots(figsize=(10.5, 5.4), dpi=180)
-    sns.barplot(data=comp_df, x="Model", y="Score", hue="Metric", palette="viridis", ax=ax)
-    ax.set_ylim(0, 1.15)
+    fig, ax = plt.subplots(figsize=(9.5, 5.2), dpi=180)
+    sns.barplot(data=comp_df, x="Model", y="Score", hue="Metric", palette=["#2563eb", "#16a34a"], ax=ax)
+    ax.set_ylim(0, 1.05)
     ax.set_xlabel("")
-    ax.set_title("Best-Scale Comparison Across Models (Held-Out CSE-CIC-IDS2018)", fontweight="bold", pad=28)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.09), ncol=3, frameon=True, title=None)
+    ax.set_title("Best-Scale Comparison: Macro-F1 & Rare-Attack Recall", fontweight="bold", pad=26)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.09), ncol=2, frameon=True, title=None)
     for container in ax.containers:
-        ax.bar_label(container, fmt="%.3f", fontsize=8.5, padding=2)
+        ax.bar_label(container, fmt="%.3f", fontsize=9.5, padding=3)
     plt.tight_layout()
     fig.savefig(PLOTS_DIR / "03_model_comparison_best_scale.png", bbox_inches="tight")
     plt.close(fig)
