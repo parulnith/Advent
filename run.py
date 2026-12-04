@@ -152,32 +152,13 @@ def save_results(results):
     pd.DataFrame(rows).sort_values(["n_train", "model"]).to_csv(SUMMARY_CSV, index=False)
 
 
-def estimate_costs(meta):
-    tabpfn_client = init_tabpfn()
-    print(tabpfn_client.get_api_usage())
-    n_feat, n_test = len(meta["features"]), meta["test_rows"]
-    X_te = np.broadcast_to(np.zeros((1, 1), dtype=np.int8), (n_test, n_feat))
-    for model_name, n_train in EXPERIMENT_PLAN:
-        if not model_name.startswith("tabpfn"):
-            continue
-        ver = "v4" if model_name == "tabpfn_4" else "v3.5"
-        X_tr = np.broadcast_to(np.zeros((1, 1), dtype=np.int8), (n_train, n_feat))
-        est = tabpfn_client.estimate_cost(X_tr, X_te, model_version=ver, operation="predict")
-        print(f"  {model_name:10s} @ {n_train:>10,} rows -> {est.estimated_cost:,} tokens")
-
-
 def main():
     parser = argparse.ArgumentParser(description="Reproduce CSE-CIC-IDS2018 TabPFN-4 benchmark.")
-    parser.add_argument("--estimate-cost", action="store_true", help="Print API token costs without running.")
     parser.add_argument("--fresh", action="store_true", help="Ignore saved results and re-run everything.")
     args = parser.parse_args()
 
     download_all()
     meta = prepare_splits()
-
-    if args.estimate_cost:
-        estimate_costs(meta)
-        return
 
     X_test, y_test, in_uniform = load_test(meta)
     results = [] if args.fresh or not RESULTS_JSON.exists() else json.loads(RESULTS_JSON.read_text())

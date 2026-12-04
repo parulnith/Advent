@@ -67,5 +67,3 @@ pip install -r requirements.txt
 export PRIORLABS_API_KEY="your_prior_labs_api_key"
 python run.py
 ```
-
-*(Run `python run.py --estimate-cost` first if you want to check API token usage before running.)*
