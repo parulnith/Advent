@@ -2,21 +2,27 @@
 
 This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**.
 
-The use case is network intrusion detection on real traffic logs. In production network traffic, almost every connection is normal, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** show up only a few times per million rows. Missing even one can lead to a data breach or downtime.
+On the same held-out test set, TabPFN-4's average detection rate across the five rarest attack types rose from **50.6%** at 100k training flows to **83.6%** at 10M, while overall accuracy on the uniform test subset stayed near **98.4%**. **SQL Injection** detections rose from **0 of 18** at 100k to **13 of 18** at 10M.
 
-When models force you to sample down to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in the training data. Here I pass **10 million real network logs** directly into **TabPFN-4** (comparing `100k`, `500k`, and `10M` rows against **TabPFN-3.5** and **XGBoost**) without downsampling or generating synthetic rows.
+![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
-- Walkthrough notebook: [`walkthrough.ipynb`](walkthrough.ipynb)
-- Data download & cleaning script: [`preprocess.py`](preprocess.py)
-- One-command runner: [`run.py`](run.py)
+- **Start here (no API key needed):** [`walkthrough.ipynb`](walkthrough.ipynb) displays the cleaned data checks, saved results, and all charts inline.
+- **Data download & cleaning script:** [`preprocess.py`](preprocess.py)
+- **Benchmark runner:** [`run.py`](run.py)
+
+## The use case
+
+In real network logs, almost every connection is normal traffic, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one can lead to a data breach or downtime.
+
+When models force you to downsample to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in the training data. Here I pass all **10 million rows in the prepared training pool** directly into **TabPFN-4** without downsampling or generating synthetic rows.
 
 ## Dataset & setup
 
-I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) · [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)). It contains **16.2 million network flows** across **15 traffic types** (normal traffic plus 14 attack types).
+I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) · [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)), which has **16.2 million network flows** across **15 traffic types** (normal traffic plus 14 attack types).
 
-[`preprocess.py`](preprocess.py) downloads all 10 CSV files (~6.9 GB) and cleans them with DuckDB — removing duplicate mid-file headers, fixing `"Infinity"`/`"NaN"` strings, dropping IP/ID/timestamp columns and 8 all-zero columns (leaving **70 numeric features**) — and splits the data 80/20 (`seed=42`) into a **10M-row** training pool and a fixed **51,529-row** test set.
+[`preprocess.py`](preprocess.py) downloads all 10 CSV files (~6.9 GB) and cleans them with DuckDB (removes duplicate mid-file headers, fixes `"Infinity"`/`"NaN"` strings, drops IP/ID/timestamp columns and 8 all-zero columns → **70 numeric features**). It then creates a stratified 80/20 split (`seed=42`) of **held-out flows from the same 10 capture days**: a **10M-row** shuffled training pool and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
 
-In realistic random slices of the training data, here is how many examples of the rarest attacks actually appear:
+In realistic random slices of the training pool, here is how many examples of the rarest attacks appear:
 
 | Attack type | In 100k rows | In 500k rows | In 10M rows |
 |---|---:|---:|---:|
@@ -24,11 +30,11 @@ In realistic random slices of the training data, here is how many examples of th
 | Brute Force -XSS | 1 | 10 | 140 |
 | Brute Force -Web | 2 | 18 | 364 |
 
-On the exact same held-out test set, I compared **TabPFN-4** (`v4_default`, hosted API) at `100k`, `500k`, and `10M` rows against **TabPFN-3.5** (`v3.5_default`, hosted API) and a tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8) at `100k` and `500k` rows.
+All models were scored on the exact same held-out test set:
+- **Head-to-head at 500k rows:** **TabPFN-4** (`v4_default`, hosted API) vs. **TabPFN-3.5** (`v3.5_default`, hosted API) vs. tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8).
+- **Scaling with TabPFN-4:** `100k → 500k → 10M` rows using all 10M rows in the prepared training pool.
 
 ## Results
-
-![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
 ![Scaling and Speed](results/plots/01_scaling_and_speed.png)
 
@@ -46,12 +52,16 @@ On the exact same held-out test set, I compared **TabPFN-4** (`v4_default`, host
 | TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
 | **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
+At the shared **500k** scale, TabPFN-4 is **12× faster than TabPFN-3.5** (`43.1s` vs. `523.2s`) while catching **+9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and beats tuned XGBoost by **+19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows lifts rare-attack detection further to **83.6%**.
+
 *Timings:* Upload/fit and local XGBoost were timed with `time.perf_counter()` (Ubuntu 24.04, 2-core CPU, 8 GB RAM); TabPFN GPU predict times use `last_predict_timings['predict_s']`. Full raw outputs are in [`results/summary.csv`](results/summary.csv) and [`results/benchmark_results.json`](results/benchmark_results.json).
 
-## Rerun in one command
+## Rerun from scratch
+
+Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 7 benchmarks from scratch:
 
 ```bash
 pip install -r requirements.txt
 export PRIORLABS_API_KEY="your_prior_labs_api_key"
-python run.py
+python run.py --fresh
 ```
