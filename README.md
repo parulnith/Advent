@@ -42,15 +42,15 @@ All models were scored on the exact same held-out test set:
 
 ### Accuracy, runtime, and hardware
 
-| Model | Train rows | Accuracy | Macro-F1 | Rare attacks caught (avg) | Upload / fit | Predict | Total time | Hardware |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| XGBoost (tuned) | 100,000 | 98.36% | 0.6870 | 36.3% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
-| TabPFN-3.5 (default) | 100,000 | 98.39% | 0.7035 | 41.0% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
-| TabPFN-4 (default) | 100,000 | 98.38% | 0.7412 | 50.6% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
-| XGBoost (tuned) | 500,000 | 98.42% | 0.7615 | 52.5% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
-| TabPFN-3.5 (default) | 500,000 | 98.40% | 0.7895 | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
-| TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
-| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
+| Model | Train rows | Accuracy | Rare attacks caught (avg) | Upload / fit | Predict | Total time | Hardware |
+|---|---:|---:|---:|---:|---:|---:|---|
+| XGBoost (tuned) | 100,000 | 98.36% | 36.3% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 100,000 | 98.39% | 41.0% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 100,000 | 98.38% | 50.6% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
+| XGBoost (tuned) | 500,000 | 98.42% | 52.5% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 500,000 | 98.40% | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 500,000 | 98.42% | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
+| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
 At the shared **500k** scale, TabPFN-4 is **12× faster than TabPFN-3.5** (`43.1s` vs. `523.2s`) while catching **+9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and beats tuned XGBoost by **+19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows lifts rare-attack detection further to **83.6%**.
 

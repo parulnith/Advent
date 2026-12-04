@@ -29,31 +29,29 @@ def make_plots():
         {
             "model": r["model"],
             "n_train": r["n_train"],
-            "accuracy": r["metrics"]["uniform_accuracy"],
-            "macro_f1": r["metrics"]["macro_f1"],
-            "rare_recall": r["metrics"]["rare_macro_recall"],
+            "accuracy": r["metrics"]["uniform_accuracy"] * 100.0,
+            "rare_caught_pct": r["metrics"]["rare_macro_recall"] * 100.0,
             "total_time_s": r["total_time_s"],
         }
         for r in results
     ]).sort_values(["model", "n_train"])
 
-    # 1. Scaling quality and wall-clock time
+    # 1. Scaling rare-attack detection and wall-clock time
     sns.set_theme(style="whitegrid", font_scale=1.05)
-    fig, axes = plt.subplots(1, 3, figsize=(17, 5.2), dpi=180)
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8), dpi=180)
     sizes = sorted(df["n_train"].unique())
     ticks = [fmt_rows(s) for s in sizes]
 
     panels = [
-        ("macro_f1", "A. Macro-F1 (15 Classes)", "Macro-F1"),
-        ("rare_recall", "B. Avg Recall on 5 Rarest Attacks", "Mean Recall"),
-        ("total_time_s", "C. Fit + Predict Wall Time", "Seconds (log scale)"),
+        ("rare_caught_pct", "A. Rare Attacks Caught (avg across 5 rarest)", "Caught (%)"),
+        ("total_time_s", "B. Fit + Predict Wall Time", "Seconds (log scale)"),
     ]
     for ax, (col, title, ylabel) in zip(axes, panels):
         for model, grp in df.groupby("model"):
             label, color, marker, ls = STYLES.get(model, (model, "#4b5563", "o", "-"))
             ax.plot(grp["n_train"], grp[col], label=label, color=color, marker=marker, ls=ls, lw=2.3, ms=7)
         ax.set_xscale("log")
-        ax.set_yscale("log") if col == "total_time_s" else ax.set_ylim(-0.02, 1.05)
+        ax.set_yscale("log") if col == "total_time_s" else ax.set_ylim(0, 100)
         ax.xaxis.set_minor_locator(plt.NullLocator())
         ax.xaxis.set_minor_formatter(plt.NullFormatter())
         ax.set_xticks(sizes)
@@ -63,13 +61,13 @@ def make_plots():
         ax.set_title(title, fontweight="bold")
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=True, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(f"CSE-CIC-IDS2018: Scaling from {ticks[0]} to {ticks[-1]} Network Flows", fontsize=14, fontweight="bold", y=1.02)
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=True, bbox_to_anchor=(0.5, -0.04))
+    fig.suptitle(f"CSE-CIC-IDS2018: Scaling from {ticks[0]} to {ticks[-1]} Network Flows", fontsize=13.5, fontweight="bold", y=1.02)
     plt.tight_layout(rect=[0, 0.06, 1, 0.98])
     fig.savefig(PLOTS_DIR / "01_scaling_and_speed.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 2. Simple bar chart for the 3 rarest web/injection attacks (TabPFN-4)
+    # 2. Bar chart for the 3 rarest web/injection attacks (TabPFN-4)
     v4_runs = sorted([r for r in results if r["model"] == "tabpfn_4"], key=lambda r: r["n_train"])
     focus = ["SQL Injection", "Brute Force -XSS", "Brute Force -Web"]
     bar_rows = []
@@ -86,7 +84,7 @@ def make_plots():
     fig, ax = plt.subplots(figsize=(9.5, 5.2), dpi=180)
     sns.barplot(data=bar_df, x="Attack", y="Caught (%)", hue="Training Size", palette=["#ef4444", "#f59e0b", "#16a34a"], ax=ax)
     ax.set_ylim(0, 118)
-    ax.set_ylabel("Attacks Caught on Held-Out Test Set (%)")
+    ax.set_ylabel("Attacks Caught on Test Set (%)")
     ax.set_xlabel("")
     ax.set_title("Rare Web & Injection Attacks Caught by TabPFN-4 (default) as Data Scales", fontsize=12.5, fontweight="bold", pad=26)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.09), ncol=len(v4_runs), frameon=True, title=None)
@@ -98,27 +96,23 @@ def make_plots():
     fig.savefig(PLOTS_DIR / "02_rare_attacks_by_scale.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 3. Best-scale model comparison (Macro-F1 & Rare-Attack Recall; Accuracy stays in summary table)
+    # 3. Best-scale model comparison on rare attacks caught (%)
     order = ["xgboost_tuned", "tabpfn_3_5", "tabpfn_4"]
     best_by_model = {m: grp.iloc[-1] for m, grp in df.groupby("model")}
-    comp_rows = [
+    comp_df = pd.DataFrame([
         {
             "Model": f"{STYLES[m][0]}\n({fmt_rows(int(best_by_model[m]['n_train']))})",
-            "Macro-F1 (15 classes)": best_by_model[m]["macro_f1"],
-            "Avg Rare-Attack Recall": best_by_model[m]["rare_recall"],
+            "Rare attacks caught (%)": best_by_model[m]["rare_caught_pct"],
         }
         for m in order
         if m in best_by_model
-    ]
-    comp_df = pd.DataFrame(comp_rows).melt(id_vars="Model", var_name="Metric", value_name="Score")
-    fig, ax = plt.subplots(figsize=(9.5, 5.2), dpi=180)
-    sns.barplot(data=comp_df, x="Model", y="Score", hue="Metric", palette=["#2563eb", "#16a34a"], ax=ax)
-    ax.set_ylim(0, 1.05)
-    ax.set_xlabel("")
-    ax.set_title("Best-Scale Comparison: Macro-F1 & Rare-Attack Recall", fontweight="bold", pad=26)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.09), ncol=2, frameon=True, title=None)
-    for container in ax.containers:
-        ax.bar_label(container, fmt="%.3f", fontsize=9.5, padding=3)
+    ])
+    fig, ax = plt.subplots(figsize=(8.6, 4.8), dpi=180)
+    bars = ax.bar(comp_df["Model"], comp_df["Rare attacks caught (%)"], color=["#dc2626", "#0891b2", "#2563eb"], width=0.52)
+    ax.set_ylim(0, 102)
+    ax.set_ylabel("Rare Attacks Caught (avg %)")
+    ax.set_title("Best-Scale Comparison: Rare Attacks Caught (Overall Accuracy ~98.4% for all 3)", fontweight="bold", pad=14)
+    ax.bar_label(bars, fmt="%.1f%%", fontsize=10.5, fontweight="bold", padding=4)
     plt.tight_layout()
     fig.savefig(PLOTS_DIR / "03_model_comparison_best_scale.png", bbox_inches="tight")
     plt.close(fig)
