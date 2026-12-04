@@ -1,6 +1,6 @@
 # Finding Rare Cyberattacks in 10 Million Network Logs with TabPFN-4
 
-This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**.
+This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**. If you prefer scrolling through code and outputs together, see the executed notebook in [`walkthrough.ipynb`](walkthrough.ipynb).
 
 ## The problem
 
@@ -38,7 +38,7 @@ Before running any models, I cleaned all 10 CSV files with DuckDB so everything 
 - Removed duplicate header lines that appear mid-file in a few of the raw CSVs.
 - Replaced `"Infinity"` and `"NaN"` text values in byte/packet rate columns with standard missing values.
 - Dropped `Flow ID`, `Src IP`, `Src Port`, `Dst IP`, and `Timestamp` so the models cannot cheat by memorizing IPs or time windows, and dropped 8 columns that were always zero. That leaves **70 numeric flow features**.
-- Split the dataset 80/20 stratified by class (fixed seed `42`). From the 20% holdout, I built a fixed test set of **51,529 rows** (40,000 random flows to measure realistic overall accuracy and false-alarm rates, plus up to 1,000 held-out rows per class so every rare attack has real test support).
+- Split the dataset 80/20 stratified by class (fixed seed `42`). From the 20% holdout, I built a fixed test set of **51,529 rows** (40,000 random flows to measure realistic overall accuracy, plus up to 1,000 held-out rows per class so every rare attack has real test support).
 - Shuffled the training side once and took nested prefixes of **100k**, **500k**, and **10M** rows (`100k ⊂ 500k ⊂ 10M`) without changing the natural class ratios.
 
 I compared three models on the exact same held-out test set:
@@ -63,19 +63,19 @@ This is the main chart of the project. Each row is a traffic class (rarest at th
 
 ![Best-scale model comparison](results/plots/03_model_comparison_best_scale.png)
 
-### Full numbers (metrics, runtime, and hardware)
+### Full numbers (accuracy, runtime, and hardware)
 
-| Model | Train rows | Overall acc | Macro-F1 (15 classes) | Avg recall on 5 rarest attacks | Recall @ 0.1% false alarms | Upload / fit time | Predict time | Total time | Hardware |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| XGBoost (tuned) | 100,000 | 98.36% | 0.6870 | 36.3% | 94.1% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
-| TabPFN-3.5 (default) | 100,000 | 98.39% | 0.7035 | 41.0% | 94.3% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
-| TabPFN-4 (default) | 100,000 | 98.38% | 0.7412 | 50.6% | 94.3% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
-| XGBoost (tuned) | 500,000 | 98.42% | 0.7615 | 52.5% | 94.3% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
-| TabPFN-3.5 (default) | 500,000 | 98.40% | 0.7895 | 62.8% | 94.3% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
-| TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 94.3% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
-| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **94.4%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
+| Model | Train rows | Accuracy | Macro-F1 (15 classes) | Avg recall on 5 rarest attacks | Upload / fit | Predict | Total time | Hardware |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| XGBoost (tuned) | 100,000 | 98.36% | 0.6870 | 36.3% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 100,000 | 98.39% | 0.7035 | 41.0% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 100,000 | 98.38% | 0.7412 | 50.6% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
+| XGBoost (tuned) | 500,000 | 98.42% | 0.7615 | 52.5% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 500,000 | 98.40% | 0.7895 | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
+| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
-*(How timings were measured: for TabPFN, `Upload / fit time` is wall-clock `time.perf_counter()` including Parquet upload, and `Predict time` is the server-reported GPU time from `last_predict_timings['predict_s']`—or wall-clock polling for smaller runs. For XGBoost, fit and predict were timed with `time.perf_counter()` on the same Ubuntu 24.04 machine: 2-core x86_64 CPU, 8 GB RAM. Full raw logs and per-class numbers are saved in `results/benchmark_results.json` and `results/summary.csv`.)*
+*(How timings were measured: for TabPFN, `Upload / fit` is wall-clock `time.perf_counter()` including Parquet upload, and `Predict` is the server-reported GPU time from `last_predict_timings['predict_s']`—or wall-clock polling for smaller runs. For XGBoost, fit and predict were timed with `time.perf_counter()` on the same Ubuntu 24.04 machine: 2-core x86_64 CPU, 8 GB RAM. Full raw logs and per-class numbers are saved in `results/benchmark_results.json` and `results/summary.csv`.)*
 
 ### Closer look at the 5 rarest attacks
 
