@@ -1,0 +1,91 @@
+{
+  "usage_summary": "Currently, you have used 0 of the allowed limit of 5000000 credits. The limit will reset at 2027-01-01 00:00:00 UTC.",
+  "estimates": [
+    {
+      "model_version": "v4",
+      "n_train": 50000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 4,
+      "estimated_tokens": 34181,
+      "pricing_version": "tabpfn_v4_2026_11"
+    },
+    {
+      "model_version": "v4",
+      "n_train": 100000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 4,
+      "estimated_tokens": 63118,
+      "pricing_version": "tabpfn_v4_2026_11"
+    },
+    {
+      "model_version": "v4",
+      "n_train": 500000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 4,
+      "estimated_tokens": 644532,
+      "pricing_version": "tabpfn_v4_2026_11"
+    },
+    {
+      "model_version": "v4",
+      "n_train": 1000000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 4,
+      "estimated_tokens": 2246091,
+      "pricing_version": "tabpfn_v4_2026_11"
+    },
+    {
+      "model_version": "v4",
+      "n_train": 5000000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 4,
+      "estimated_tokens": 2246091,
+      "pricing_version": "tabpfn_v4_2026_11"
+    },
+    {
+      "model_version": "v3.5",
+      "n_train": 50000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 8,
+      "estimated_tokens": 34181,
+      "pricing_version": "quota_v3"
+    },
+    {
+      "model_version": "v3.5",
+      "n_train": 100000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 8,
+      "estimated_tokens": 63118,
+      "pricing_version": "quota_v3"
+    },
+    {
+      "model_version": "v3.5",
+      "n_train": 500000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 8,
+      "estimated_tokens": 644532,
+      "pricing_version": "quota_v3"
+    },
+    {
+      "model_version": "v3.5",
+      "n_train": 1000000,
+      "n_test": 50522,
+      "n_features": 70,
+      "n_estimators": 8,
+      "estimated_tokens": 2246091,
+      "pricing_version": "quota_v3"
+    }
+  ],
+  "totals": {
+    "v4_tokens": 5234013,
+    "v3_5_tokens": 2987922,
+    "combined_tokens": 8221935
+  }
+}
