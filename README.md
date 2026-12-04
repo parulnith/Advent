@@ -1,16 +1,12 @@
-# Going Big with TabPFN-4: Detecting Rare Cyberattacks in 10M Network Logs
+# Detecting Rare Cyberattacks in 10 Million Network Logs with TabPFN-4
 
-*Advent of TabPFN-4 · Day 1 (Track 1: Apply it)*
+This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**.
 
-Earlier this year, I [wrote about TabPFN-2.5](https://medium.com/@pandeyparul/exploring-tabpfn-a-foundation-model-built-for-tabular-data-3ad3177cc17f) when the context limit was around 100,000 rows. With **TabPFN-4** now accepting **10 million rows in a single forward pass**, I wanted to test it on a problem where sampling down to 100k rows actually breaks down: catching rare cyberattacks in network traffic logs.
+The use case is network intrusion detection on real traffic logs. In production network traffic, almost every connection is normal, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one of these rare intrusions can lead to a data breach or downtime. When models force you to downsample to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in the training set. Here I test passing **10 million real network logs** directly into **TabPFN-4** (comparing `100k`, `500k`, and `10M` rows against **TabPFN-3.5** and **XGBoost**) without downsampling or synthetic oversampling.
 
-- Full walkthrough & charts: [`walkthrough.ipynb`](walkthrough.ipynb)
+- Walkthrough notebook: [`walkthrough.ipynb`](walkthrough.ipynb)
 - Data download & cleaning script: [`preprocess.py`](preprocess.py)
 - One-command runner: [`run.py`](run.py)
-
-## Why this use case matters
-
-In real network logs, almost every connection is benign, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one can lead to a breach or downtime. When you downsample to 100k rows to fit smaller models, overall accuracy still sits around ~98.4%, hiding the fact that the rarest attacks barely appear in the training set. Passing 10 million raw logs into TabPFN-4 lets the model see those rare attacks directly without downsampling or synthetic oversampling.
 
 ## Dataset & setup
 
