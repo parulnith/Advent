@@ -1,89 +1,128 @@
-# Catching Ultra-Rare Cyberattacks at 10M-Row Scale with TabPFN-4
+# Finding Rare Cyberattacks in 10 Million Network Logs with TabPFN-4
 
-**Advent of TabPFN-4 — Door 01 ("Go Big with TabPFN-4") · Track 1: Apply It**
+This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**.
 
-> **TL;DR:** On **16.2 million real network flows** ([CSE-CIC-IDS2018](https://registry.opendata.aws/cse-cic-ids2018/)), subsampling to 100k rows leaves models blind to targeted attacks like **SQL Injection (`0%` recall, `n=0`)** and **XSS Brute Force (`n=1`)**. Feeding **10,000,000 rows in a single TabPFN-4 context**—with default settings, zero SMOTE, and zero hyperparameter tuning—lifts **Multiclass Macro-F1 from `0.741 → 0.859` (+11.8 pts)**, **Ultra-Rare Attack Macro Recall from `50.6% → 83.6%` (+33.0 pts)**, and **SQL Injection recall from `0.0% → 72.2%` (`F1=81.2%`)**, while running **12.1× faster than TabPFN-3.5** at 500k rows (`43.1s` vs `523.2s`).
+## The problem
 
----
+If you monitor network traffic for a company, almost everything going over the wire is normal traffic. Serious, targeted attacks like SQL injection or cross-site scripting (XSS) might only show up a handful of times per million connections.
 
-## Visual Summary
+Normally, if a model can only handle 100,000 rows, you have to take a random sample of your logs. The catch is that once you sample down to 100k rows, the rarest attacks basically disappear from your training data. Your overall accuracy still looks great (~98.4%) because almost all traffic is benign, so it is easy to miss the fact that your detector is catching 0% of SQL injections.
 
-### 1. Scaling Quality & Sub-Quadratic Speed (`100k → 500k → 10M` Rows)
+Since TabPFN-4 can take up to **10 million rows in one pass**, I wanted to test a simple question: what happens if we stop sampling and just hand the model 10 million raw network logs as-is, with default settings and no oversampling tricks?
+
+## The dataset
+
+I used the public **CSE-CIC-IDS2018** intrusion detection dataset created by the Canadian Institute for Cybersecurity:
+
+- **Dataset overview:** [UNB CIC IDS-2018 page](https://www.unb.ca/cic/datasets/ids-2018.html)
+- **Public download mirror (no login required):** [AWS Open Data Registry (`s3://cse-cic-ids2018`)](https://registry.opendata.aws/cse-cic-ids2018/)
+
+Across all 10 days of processed CSV files, there are **16.2 million network flows** labeled into **15 classes** (normal `Benign` traffic plus 14 attack types, including DDoS, botnets, brute force, infiltration, XSS, and SQL injection).
+
+To see how rare the smallest attacks really are, here is how many times the 5 rarest attacks show up in a realistic random slice of the data:
+
+| Attack type | In 100k rows | In 500k rows | In 10M rows |
+|---|---:|---:|---:|
+| SQL Injection | 0 | 1 | 53 |
+| Brute Force -XSS | 1 | 10 | 140 |
+| Brute Force -Web | 2 | 18 | 364 |
+| DDOS attack-LOIC-UDP | 6 | 52 | 1,069 |
+| DoS attacks-Slowloris | 80 | 356 | 6,795 |
+
+At 100k rows, SQL injection does not appear once. At 10M rows, the model actually has 53 real examples to learn from.
+
+## How I set up the experiment
+
+Before running any models, I cleaned all 10 CSV files with DuckDB so everything fits comfortably in memory on a normal machine:
+
+- Removed duplicate header lines that appear mid-file in a few of the raw CSVs.
+- Replaced `"Infinity"` and `"NaN"` text values in byte/packet rate columns with standard missing values.
+- Dropped `Flow ID`, `Src IP`, `Src Port`, `Dst IP`, and `Timestamp` so the models cannot cheat by memorizing IPs or time windows, and dropped 8 columns that were always zero. That leaves **70 numeric flow features**.
+- Split the dataset 80/20 stratified by class (fixed seed `42`). From the 20% holdout, I built a fixed test set of **51,529 rows** (40,000 random flows to measure realistic overall accuracy and false-alarm rates, plus up to 1,000 held-out rows per class so every rare attack has real test support).
+- Shuffled the training side once and took nested prefixes of **100k**, **500k**, and **10M** rows (`100k ⊂ 500k ⊂ 10M`) without changing the natural class ratios.
+
+I compared three models on the exact same held-out test set:
+
+1. **TabPFN-4** (`v4_default`, hosted API) at `100k`, `500k`, and `10M` rows — completely default settings.
+2. **TabPFN-3.5** (`v3.5_default`, hosted API) at `100k` and `500k` rows — default settings (it caps at 1M rows and already took almost 9 minutes at 500k).
+3. **XGBoost** (`hist` tree method, local 2-core CPU) at `100k` and `500k` rows. Note: plain default XGBoost and LightGBM actually diverged on this 100,000:1 class imbalance, so I added `max_delta_step=1` and tuned the learning rate (`0.1`, 200 trees, depth 8) to make it a fair baseline.
+
+## Results
+
+### Scaling accuracy and speed
+
 ![Scaling and Speed](results/plots/01_scaling_and_speed.png)
 
-### 2. Per-Attack Recall Heatmap: Blind at 100k → Detected at 10M
-![Rare Attack Recall Heatmap](results/plots/02_rare_attack_heatmap.png)
+### Per-attack recall from 100k to 10M rows
 
-### 3. Best-Scale Comparison Across Models
-![Model Comparison](results/plots/03_model_comparison_best_scale.png)
+This is the main chart of the project. Each row is a traffic class (rarest at the top, normal traffic at the bottom), and each cell shows the % of held-out test attacks TabPFN-4 caught along with how many training rows it saw (`n`):
 
----
+![Per-attack recall heatmap](results/plots/02_rare_attack_heatmap.png)
 
-## Benchmark Results (Fixed Held-Out Test Set: `51,529` Rows, `70` Features, `15` Classes)
+### Best-scale comparison across models
 
-| Model | Train Rows | Macro-F1 | Rare-Attack Recall | Rare-Attack F1 | Rare Detected (≥50%) | Uniform Acc | Binary PR-AUC | Bin Recall @ 0.1% FPR | Fit / Upload | Predict | Total Time | Hardware |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| `xgboost_tuned` | 100,000 | 0.6870 | 36.3% | 37.9% | 2 / 5 | 98.36% | 0.9768 | 94.14% | 38.6s | 1.1s | 39.7s | Local CPU (2-core x86_64) |
-| `tabpfn_3_5` (default) | 100,000 | 0.7035 | 41.0% | 44.2% | 2 / 5 | 98.39% | 0.9775 | 94.29% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
-| **`tabpfn_4` (default)** | **100,000** | **0.7412** | **50.6%** | **55.4%** | **2 / 5** | 98.38% | 0.9783 | 94.28% | 3.9s | 11.7s | **15.5s** | Prior Labs API (`v4_default`) |
-| `xgboost_tuned` | 500,000 | 0.7615 | 52.5% | 59.5% | 3 / 5 | 98.42% | 0.9792 | 94.34% | 212.3s | 1.3s | 213.7s | Local CPU (2-core x86_64) |
-| `tabpfn_3_5` (default) | 500,000 | 0.7895 | 62.8% | 68.7% | 3 / 5 | 98.40% | 0.9796 | 94.32% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
-| **`tabpfn_4` (default)** | **500,000** | **0.8037** | **71.9%** | **73.0%** | **4 / 5** | 98.42% | 0.9801 | 94.25% | 10.0s | 33.1s | **43.1s** | Prior Labs API (`v4_default`) |
-| **`tabpfn_4` (default)** | **10,000,000** | **0.8592** | **83.6%** | **89.5%** | **5 / 5** | **98.42%** | **0.9828** | **94.41%** | 99.9s | 1,482.2s | **26.4 min** | Prior Labs API (`v4_default`) |
+![Best-scale model comparison](results/plots/03_model_comparison_best_scale.png)
 
-### Ultra-Rare Attack Recall Breakdown (5 Rarest Classes)
+### Full numbers (metrics, runtime, and hardware)
 
-| Model | Train Rows | ★ SQL Injection | ★ Brute Force -XSS | ★ Brute Force -Web | ★ DDOS attack-LOIC-UDP | ★ DoS attacks-Slowloris |
+| Model | Train rows | Overall acc | Macro-F1 (15 classes) | Avg recall on 5 rarest attacks | Recall @ 0.1% false alarms | Upload / fit time | Predict time | Total time | Hardware |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| XGBoost (tuned) | 100,000 | 98.36% | 0.6870 | 36.3% | 94.1% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 100,000 | 98.39% | 0.7035 | 41.0% | 94.3% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 100,000 | 98.38% | 0.7412 | 50.6% | 94.3% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
+| XGBoost (tuned) | 500,000 | 98.42% | 0.7615 | 52.5% | 94.3% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 500,000 | 98.40% | 0.7895 | 62.8% | 94.3% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 500,000 | 98.42% | 0.8037 | 71.9% | 94.3% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
+| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **0.8592** | **83.6%** | **94.4%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
+
+*(Timings for TabPFN are end-to-end API wall times: upload/fit plus the server's reported GPU prediction time. Local XGBoost was timed on the same machine's 2-core CPU.)*
+
+### Closer look at the 5 rarest attacks
+
+| Model | Train rows | SQL Injection | Brute Force -XSS | Brute Force -Web | DDOS attack-LOIC-UDP | DoS attacks-Slowloris |
 |---|---:|---:|---:|---:|---:|---:|
-| `xgboost_tuned` | 100,000 | 0.0% (`n=0`) | 0.0% (`n=1`) | 0.0% (`n=2`) | 84.4% (`n=6`) | 96.9% (`n=80`) |
-| `tabpfn_3_5` | 100,000 | 0.0% (`n=0`) | 0.0% (`n=1`) | 19.5% (`n=2`) | 87.6% (`n=6`) | 97.9% (`n=80`) |
-| `tabpfn_4` | 100,000 | 0.0% (`n=0`) | **34.8%** (`n=1`) | 19.5% (`n=2`) | **98.8%** (`n=6`) | **100.0%** (`n=80`) |
-| `xgboost_tuned` | 500,000 | 0.0% (`n=1`) | 60.9% (`n=10`) | 18.7% (`n=18`) | 83.2% (`n=52`) | 99.6% (`n=356`) |
-| `tabpfn_3_5` | 500,000 | 0.0% (`n=1`) | 71.7% (`n=10`) | 46.3% (`n=18`) | 96.0% (`n=52`) | 100.0% (`n=356`) |
-| `tabpfn_4` | 500,000 | 0.0% (`n=1`) | **95.7%** (`n=10`) | **68.3%** (`n=18`) | 95.7% (`n=52`) | **100.0%** (`n=356`) |
-| **`tabpfn_4`** | **10,000,000** | **72.2%** (`n=53`) | **100.0%** (`n=140`) | **80.5%** (`n=364`) | 65.0% (`n=1,069`) | **100.0%** (`n=6,795`) |
+| XGBoost (tuned) | 100k | 0.0% (`n=0`) | 0.0% (`n=1`) | 0.0% (`n=2`) | 84.4% (`n=6`) | 96.9% (`n=80`) |
+| TabPFN-3.5 | 100k | 0.0% (`n=0`) | 0.0% (`n=1`) | 19.5% (`n=2`) | 87.6% (`n=6`) | 97.9% (`n=80`) |
+| TabPFN-4 | 100k | 0.0% (`n=0`) | 34.8% (`n=1`) | 19.5% (`n=2`) | 98.8% (`n=6`) | 100.0% (`n=80`) |
+| XGBoost (tuned) | 500k | 0.0% (`n=1`) | 60.9% (`n=10`) | 18.7% (`n=18`) | 83.2% (`n=52`) | 99.6% (`n=356`) |
+| TabPFN-3.5 | 500k | 0.0% (`n=1`) | 71.7% (`n=10`) | 46.3% (`n=18`) | 96.0% (`n=52`) | 100.0% (`n=356`) |
+| TabPFN-4 | 500k | 0.0% (`n=1`) | 95.7% (`n=10`) | 68.3% (`n=18`) | 95.7% (`n=52`) | 100.0% (`n=356`) |
+| **TabPFN-4** | **10M** | **72.2%** (`n=53`) | **100.0%** (`n=140`) | **80.5%** (`n=364`) | 65.0% (`n=1,069`) | **100.0%** (`n=6,795`) |
 
----
+## What worked — and what didn't
 
-## Key Takeaways & Honest Reporting
+**What stood out:**
+- **Overall accuracy was misleading.** Accuracy barely moved between 100k and 10M rows (98.38% vs 98.42%), yet scaling to 10M rows took SQL Injection from completely missed (0%) to 72.2% caught (81.2% F1), pushed XSS to 100%, and lifted Web Brute Force from 19.5% to 80.5%.
+- **Big speed jump over TabPFN-3.5.** At 500k rows, TabPFN-3.5 took almost 9 minutes (523s). TabPFN-4 ran the exact same data in 43 seconds — about **12× faster** — while scoring 9 points higher on rare-attack recall.
+- **Worked out of the box.** Even with 1 single XSS example at 100k rows, TabPFN-4 caught 34.8% of held-out XSS attacks while both XGBoost and TabPFN-3.5 caught 0%. And unlike XGBoost/LightGBM, it never needed manual stability tuning to handle the extreme imbalance.
 
-1. **Overall accuracy hides total rare-attack blindness:** Uniform test accuracy barely moves from `98.36%` (`100k`) to `98.42%` (`10M`), yet scaling to 10M rows takes **SQL Injection** from `0% → 72.2%` (`81.2%` F1), **XSS** to `100.0%` F1, and **Web Brute Force** to `80.5%` recall (`87.6%` F1).
-2. **One-shot in-context edge + 12.1× speedup over TabPFN-3.5:** At `100k` rows with **literally 1 training example** of XSS, both XGBoost and TabPFN-3.5 score `0%` recall while TabPFN-4 catches `34.8%`. At `500k` rows, TabPFN-4 is **12.1× faster than TabPFN-3.5** (`43.1s` vs `523.2s`) while scoring **+9.1 pts higher rare-attack recall**.
-3. **Zero-tuning robustness vs. GBDT fragility under 100,000:1 imbalance:** During local prototyping, default untuned LightGBM and default XGBoost (at 1M rows) suffered softmax gradient divergence (`logloss 4.3–8.8`, `Rare-Recall = 0%`) until manually stabilized with `max_delta_step=1` and tuned learning rates. TabPFN-4 required zero tuning at every scale.
-4. **Honest limitations observed:**
-   - **Class-prior trade-off at 10M rows:** `DDOS attack-LOIC-UDP` recall dropped from `95.7%` (`500k`) to `65.0%` (`10M`, precision `100%`, F1 `78.8%`) as the massive benign/LOIC-HTTP prior grew—a strong motivation for testing TabPFN-4's `sample_weight` parameter (`tabpfn_4_weighted`).
-   - **Feature ceiling on `Infilteration`:** Even with `100,026` training examples at `10M` rows, `Infilteration` remains at `3.6%` recall across models because CSE-CIC-IDS2018's host-level infiltration flows closely overlap benign network-flow statistics; more rows cannot substitute for missing host telemetry.
-   - **Latency trade-off:** For ultra-low-latency scoring on small tables, local XGBoost inference (`~1.3s`) remains cheaper and faster to score repeatedly unless TabPFN-4's KV cache (`fit_mode="fit_with_cache"`) is used.
+**Honest caveats:**
+- **More rows did not fix `Infilteration`.** Even with 100,026 training rows at 10M, `Infilteration` recall stayed around 3.6% across all models. In this dataset, infiltration traffic happens mostly on the host and looks almost identical to benign traffic at the network-flow level — more rows cannot make up for missing host logs.
+- **`DDOS attack-LOIC-UDP` dipped at 10M.** Recall on LOIC-UDP dropped from 95.7% at 500k to 65.0% at 10M (though precision stayed at 100%, so F1 was 78.8%), likely because the benign and LOIC-HTTP classes become so large at 10M rows. Passing `sample_weight` in TabPFN-4 would be a natural next thing to try here.
+- **Runtime trade-off.** Passing 10M rows × 70 columns took ~26.4 minutes total (1.7 min upload + 24.7 min GPU inference). That is great for a batch or nightly model, while local XGBoost is still much faster (~1.3s) if you need repeated low-latency scoring without caching.
 
----
+## How to run it yourself
 
-## Experimental Hygiene & Methodology
-- **Source:** All 10 official CSE-CIC-IDS2018 ML-processed CSVs streamed from public AWS Open Data S3 (`s3://cse-cic-ids2018/Processed Traffic Data for ML Algorithms/`, no credentials needed).
-- **DuckDB streaming cleanup:** Strips repeated mid-file header rows (`Label == 'Label'`), normalizes `Infinity`/`-Infinity`/`NaN` strings to `NULL`, removes `Flow ID`, `Src IP`, `Src Port`, `Dst IP`, and `Timestamp` to prevent temporal/IP leakage, and drops 8 constant/all-null columns (`78 → 70` features).
-- **Deterministic nested splits (`seed=42`):** Stratified 80/20 split by class. Held-out `test.parquet` (`51,529` rows) unions a `40,000`-row uniform-prevalence SOC slice with up to `1,000` held-out rows per class (preserving 100% of rare-class test support). `train_pool.parquet` (`10,000,000` rows) is globally shuffled once so `100k ⊂ 500k ⊂ 10M` preserves realistic SOC traffic prevalence with zero oversampling.
-
----
-
-## One-Command Reproduction
+Everything downloads directly from public AWS Open Data (no Kaggle keys or logins needed) and runs from one script:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 1. Download all 10 public S3 CSVs (~6.9 GB) & build deterministic 10M/51.5k Parquet splits
+# 1. Download the 10 public CSVs (~6.9 GB) and build the cleaned Parquet splits
 python run.py download
 python run.py prepare
 
-# 2. Dry-run exact API token costs BEFORE spending credits
+# 2. Optional: check API token costs before spending any credits
 export PRIORLABS_API_KEY="your_prior_labs_api_key"
 python run.py estimate-cost --scales 100000,500000,10000000
 
-# 3. Run all benchmarks (resumes & checkpoints large server jobs automatically)
+# 3. Run the benchmarks (saves after each run and checkpoints large API jobs)
 python run.py benchmark --models tabpfn_4 --scales 100000,500000,10000000
 python run.py benchmark --models tabpfn_3_5,xgboost_tuned --scales 100000,500000
 
-# 4. Regenerate plots & Markdown report tables
+# 4. Regenerate the plots and summary tables
 python run.py plot
 python run.py report
 ```
