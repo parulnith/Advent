@@ -122,7 +122,7 @@ def plot_scaling_and_speed(results: list[dict], out_path: Path) -> None:
     plt.close(fig)
 
 
-def plot_rare_attack_heatmap(
+def plot_rare_attacks_bar(
     results: list[dict],
     out_path: Path,
     preferred_models: tuple[str, ...] = (
@@ -130,10 +130,9 @@ def plot_rare_attack_heatmap(
         "tabpfn_4_weighted",
         "xgboost_tuned",
         "xgboost_default",
-        "lightgbm_default",
     ),
 ) -> str:
-    """Killer visual: Per-attack-class recall heatmap sorted from rarest to most common."""
+    """Simple, easy-to-read bar chart showing how rare-attack detection jumps with more rows."""
     available_models = {r["model"] for r in results}
     chosen_model = next((m for m in preferred_models if m in available_models), None)
     if chosen_model is None:
@@ -142,58 +141,56 @@ def plot_rare_attack_heatmap(
     model_runs = sorted(
         [r for r in results if r["model"] == chosen_model], key=lambda r: r["n_train"]
     )
-    largest = model_runs[-1]
-    counts = largest["metrics"]["train_class_counts"]
+    focus_classes = ["SQL Injection", "Brute Force -XSS", "Brute Force -Web"]
 
-    # Sort classes from rarest to most common (keeping Benign at the bottom)
-    attack_classes = sorted(
-        [c for c in counts.keys() if c != BENIGN_LABEL],
-        key=lambda c: counts[c],
-    )
-    ordered_classes = attack_classes + ([BENIGN_LABEL] if BENIGN_LABEL in counts else [])
-
-    col_labels = [_fmt_rows(r["n_train"]) for r in model_runs]
-    matrix = np.zeros((len(ordered_classes), len(model_runs)), dtype=float)
-    annot = np.empty((len(ordered_classes), len(model_runs)), dtype=object)
-
-    for j, run in enumerate(model_runs):
+    rows = []
+    for run in model_runs:
+        size_label = f"{_fmt_rows(run['n_train'])} rows"
         rec = run["metrics"]["per_class_recall"]
-        tr_cnt = run["metrics"]["train_class_counts"]
-        for i, cls in enumerate(ordered_classes):
-            val = rec.get(cls, 0.0)
-            cnt = tr_cnt.get(cls, 0)
-            matrix[i, j] = val * 100.0
-            annot[i, j] = f"{val * 100:.0f}%\n(n={cnt:,})"
+        cnt = run["metrics"]["train_class_counts"]
+        for cls in focus_classes:
+            if cls in rec:
+                rows.append(
+                    {
+                        "Attack": cls,
+                        "Training Size": size_label,
+                        "Caught (%)": rec[cls] * 100.0,
+                        "n": cnt.get(cls, 0),
+                    }
+                )
 
-    row_labels = [
-        f"★ {c}" if c in RARE_ATTACK_CLASSES else c for c in ordered_classes
-    ]
-
-    sns.set_theme(style="white", font_scale=0.95)
-    fig, ax = plt.subplots(figsize=(max(9, 1.9 * len(model_runs) + 3.5), 0.62 * len(ordered_classes) + 2.2), dpi=180)
-    sns.heatmap(
-        matrix,
-        annot=annot,
-        fmt="",
-        cmap="RdYlGn",
-        vmin=0,
-        vmax=100,
-        linewidths=0.6,
-        linecolor="#e5e7eb",
-        xticklabels=col_labels,
-        yticklabels=row_labels,
-        cbar_kws={"label": "Held-Out Recall (%)"},
+    plot_df = pd.DataFrame(rows)
+    sns.set_theme(style="whitegrid", font_scale=1.05)
+    fig, ax = plt.subplots(figsize=(9.5, 5.2), dpi=180)
+    palette = ["#ef4444", "#f59e0b", "#16a34a"][: len(model_runs)]
+    sns.barplot(
+        data=plot_df,
+        x="Attack",
+        y="Caught (%)",
+        hue="Training Size",
+        palette=palette,
         ax=ax,
     )
+    ax.set_ylim(0, 118)
+    ax.set_ylabel("Attacks Caught on Held-Out Test Set (%)")
+    ax.set_xlabel("")
     model_title = MODEL_STYLES.get(chosen_model, {"label": chosen_model})["label"]
-    ax.set_xlabel("Training Context Size (Uniform Stream) — cell shows Recall % & train count (n)", fontweight="bold")
-    ax.set_ylabel("Traffic Class (sorted rarest → commonest; ★ = ultra-rare)", fontweight="bold")
     ax.set_title(
-        f"Per-Attack Recall Heatmap ({model_title}): Blind at 100k → Detected at Scale",
-        fontsize=13,
+        f"Rare Web & Injection Attacks Caught by {model_title} as Data Scales",
+        fontsize=12.5,
         fontweight="bold",
-        pad=12,
+        pad=26,
     )
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 1.09), ncol=len(model_runs), frameon=True, title=None)
+
+    # Annotate each bar with % caught and training count n
+    hue_levels = [f"{_fmt_rows(r['n_train'])} rows" for r in model_runs]
+    for h_idx, container in enumerate(ax.containers):
+        size_lbl = hue_levels[h_idx]
+        sub = plot_df[plot_df["Training Size"] == size_lbl]
+        labels = [f"{row['Caught (%)']:.0f}%\n(n={row['n']})" for _, row in sub.iterrows()]
+        ax.bar_label(container, labels=labels, fontsize=8.5, padding=3)
+
     plt.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, bbox_inches="tight")
@@ -215,9 +212,9 @@ def plot_model_comparison_at_max_scale(results: list[dict], out_path: Path) -> N
         rows.append(
             {
                 "Model": label,
-                "Macro-F1": r["metrics"]["macro_f1"],
-                "Rare-Attack Recall": r["metrics"]["rare_macro_recall"],
-                "Binary Recall @ 0.1% FPR": r["metrics"]["binary_recall_at_0.1pct_fpr"],
+                "Accuracy": r["metrics"]["uniform_accuracy"],
+                "Macro-F1 (15 classes)": r["metrics"]["macro_f1"],
+                "Avg Rare-Attack Recall": r["metrics"]["rare_macro_recall"],
             }
         )
 
@@ -225,7 +222,7 @@ def plot_model_comparison_at_max_scale(results: list[dict], out_path: Path) -> N
     sns.set_theme(style="whitegrid", font_scale=1.0)
     fig, ax = plt.subplots(figsize=(10.5, 5.4), dpi=180)
     sns.barplot(data=plot_df, x="Model", y="Score", hue="Metric", palette="viridis", ax=ax)
-    ax.set_ylim(0, 1.12)
+    ax.set_ylim(0, 1.15)
     ax.set_ylabel("Score")
     ax.set_xlabel("")
     ax.set_title("Best-Scale Comparison Across Models (Held-Out CSE-CIC-IDS2018)", fontweight="bold", pad=28)
@@ -246,9 +243,9 @@ def generate_all_plots(results_path: Path | None = None) -> dict[str, Path]:
     plot_scaling_and_speed(results, p1)
     out["scaling_and_speed"] = p1
 
-    p2 = PLOTS_DIR / "02_rare_attack_heatmap.png"
-    plot_rare_attack_heatmap(results, p2)
-    out["rare_attack_heatmap"] = p2
+    p2 = PLOTS_DIR / "02_rare_attacks_by_scale.png"
+    plot_rare_attacks_bar(results, p2)
+    out["rare_attacks_by_scale"] = p2
 
     p3 = PLOTS_DIR / "03_model_comparison_best_scale.png"
     plot_model_comparison_at_max_scale(results, p3)
