@@ -6,7 +6,7 @@ The use case is network intrusion detection on real enterprise traffic logs usin
 
 By passing all **10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** without sampling down to 100k, the average detection rate across the five rarest attack types went from **50.6%** at 100k flows to **83.6%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections went from **0 of 18** at 100k to **13 of 18** at 10M.
 
-![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
+![Advent of TabPFN-4 Day 1 summary](results/plots/summary.gif)
 
 - **Start here (no API key needed):** [`walkthrough.ipynb`](walkthrough.ipynb) shows the cleaned data sample, the `tabpfn_client` code, saved results, and all charts inline.
 - **Data download & cleaning script:** [`preprocess.py`](preprocess.py)
@@ -48,6 +48,8 @@ Every model was evaluated on the exact same held-out test set:
 ## Results
 
 ![Scaling and Speed](results/plots/01_scaling_and_speed.png)
+
+![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
 ![Best-scale model comparison](results/plots/03_model_comparison_best_scale.png)
 
