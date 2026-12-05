@@ -1,0 +1,7 @@
+Dst Port,Protocol,Flow Duration,Tot Fwd Pkts,Tot Bwd Pkts,Flow Byts/s,Label
+445.0,6.0,598773.0,6.0,5.0,1287.6332,Benign
+80.0,6.0,6306.0,2.0,0.0,0.0,SQL Injection
+80.0,6.0,5.688345e+07,203.0,104.0,4330.17,Brute Force -XSS
+500.0,17.0,8.947961e+07,6.0,0.0,33.52719,Brute Force -Web
+80.0,6.0,7959.0,2.0,0.0,0.0,DDOS attack-HOIC
+22.0,6.0,378361.0,22.0,22.0,12096.913,SSH-Bruteforce
