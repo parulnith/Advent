@@ -18,9 +18,24 @@ When models force you to shrink the dataset to 100k rows, overall accuracy still
 
 ## Dataset & setup
 
-I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) · [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)), which has **16.2 million network flows** across **15 traffic types** (normal traffic plus 14 attack types).
+I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) · [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)), created by the Canadian Institute for Cybersecurity on a realistic AWS enterprise network (~420 victim machines, 30 servers, and 50 attacker machines). Each row is **one network connection ("flow")** summarized into numeric traffic stats (destination port, protocol, flow duration, packet counts/sizes, inter-arrival times, TCP flags) plus a `Label` (`Benign` or one of 14 attack types).
 
-[`preprocess.py`](preprocess.py) downloads all 10 CSV files (~6.9 GB) and cleans them with DuckDB (removes duplicate mid-file headers, fixes `"Infinity"`/`"NaN"` strings, drops IP/ID/timestamp columns and 8 all-zero columns → **70 numeric features**). It then creates a stratified 80/20 split (`seed=42`) of **held-out flows from the same 10 capture days**: a shuffled training pool **capped at 10,000,000 rows after the split** and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
+Across all **10 daily CSV files** (~6.9 GB total, **16,232,942 cleaned flows**):
+
+| # | Capture Day File | Size | Cleaned Rows | Attacks Captured |
+|---|---|---:|---:|---|
+| 1 | `Wednesday-14-02-2018_TrafficForML_CICFlowMeter.csv` | 358 MB | 1,048,575 | `FTP-BruteForce`, `SSH-Bruteforce` |
+| 2 | `Thursday-15-02-2018_TrafficForML_CICFlowMeter.csv` | 376 MB | 1,048,575 | `DoS attacks-GoldenEye`, `DoS attacks-Slowloris` |
+| 3 | `Friday-16-02-2018_TrafficForML_CICFlowMeter.csv` | 334 MB | 1,048,574 | `DoS attacks-SlowHTTPTest`, `DoS attacks-Hulk` |
+| 4 | `Thuesday-20-02-2018_TrafficForML_CICFlowMeter.csv` | 4.05 GB | 7,948,747 | `DDoS attacks-LOIC-HTTP` |
+| 5 | `Wednesday-21-02-2018_TrafficForML_CICFlowMeter.csv` | 329 MB | 1,048,575 | `DDOS attack-LOIC-UDP`, `DDOS attack-HOIC` |
+| 6 | `Thursday-22-02-2018_TrafficForML_CICFlowMeter.csv` | 383 MB | 1,048,575 | `Brute Force -Web`, `Brute Force -XSS`, `SQL Injection` |
+| 7 | `Friday-23-02-2018_TrafficForML_CICFlowMeter.csv` | 383 MB | 1,048,575 | `Brute Force -Web`, `Brute Force -XSS`, `SQL Injection` |
+| 8 | `Wednesday-28-02-2018_TrafficForML_CICFlowMeter.csv` | 209 MB | 613,071 | `Infilteration` |
+| 9 | `Thursday-01-03-2018_TrafficForML_CICFlowMeter.csv` | 108 MB | 331,100 | `Infilteration` |
+| 10 | `Friday-02-03-2018_TrafficForML_CICFlowMeter.csv` | 352 MB | 1,048,575 | `Bot` |
+
+[`preprocess.py`](preprocess.py) downloads all 10 CSV files and cleans them with DuckDB (removes duplicate mid-file headers, fixes `"Infinity"`/`"NaN"` strings, drops IP/ID/timestamp columns and 8 all-zero columns → **70 numeric features**). It then creates a stratified 80/20 split (`seed=42`) of **held-out flows from the same 10 capture days**: a shuffled training pool **capped at 10,000,000 rows after the split** and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
 
 In realistic random slices of the training pool, here is how many examples of the rarest attacks appear:
 
