@@ -2,19 +2,15 @@
 
 This is my entry for **Advent of TabPFN-4 (Day 1 — Track 1: Apply it)**.
 
-On the same held-out test set, TabPFN-4's average detection rate across the five rarest attack types rose from **50.6%** at 100k training flows to **83.6%** at 10M, while overall accuracy on the uniform test subset stayed near **98.4%**. **SQL Injection** detections rose from **0 of 18** at 100k to **13 of 18** at 10M.
+The use case is **network intrusion detection** on real enterprise traffic logs (**CSE-CIC-IDS2018**, 16.2M network flows). In production network logs, almost every connection is normal traffic, while high-impact attacks like **SQL injection**, **XSS**, and **web brute-force logins** show up only a few times per million rows. Missing even one can lead to a data breach or downtime — yet when models force you to shrink the dataset to 100k rows, overall accuracy still looks like ~98.4% while the rarest attacks barely appear in training.
+
+Passing **all 10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** — without sampling down to 100k — lifted average detection across the five rarest attack types from **50.6%** at 100k flows to **83.6%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections rose from **0 of 18** at 100k to **13 of 18** at 10M.
 
 ![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
 - **Start here (no API key needed):** [`walkthrough.ipynb`](walkthrough.ipynb) displays the cleaned data checks, saved results, and all charts inline.
 - **Data download & cleaning script:** [`preprocess.py`](preprocess.py)
 - **Benchmark runner:** [`run.py`](run.py)
-
-## The use case
-
-In real network logs, almost every connection is normal traffic, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one can lead to a data breach or downtime.
-
-When models force you to shrink the dataset to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in training. Here I pass **all 10M rows in the prepared training pool (capped at TabPFN-4's 10M-row limit after the stratified split)** directly into **TabPFN-4**, without sampling down to 100k.
 
 ## Dataset & setup
 
