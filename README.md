@@ -14,7 +14,7 @@ On the same held-out test set, TabPFN-4's average detection rate across the five
 
 In real network logs, almost every connection is normal traffic, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one can lead to a data breach or downtime.
 
-When models force you to shrink the dataset to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in training. Here I pass **all 10M rows in the prepared training pool (capped at TabPFN-4's 10M-row limit after the stratified split)** directly into **TabPFN-4**, without generating synthetic rows.
+When models force you to shrink the dataset to 100k rows, overall accuracy still looks like ~98.4%, hiding the fact that the rarest attacks barely appear in training. Here I pass **all 10M rows in the prepared training pool (capped at TabPFN-4's 10M-row limit after the stratified split)** directly into **TabPFN-4**, without sampling down to 100k.
 
 ## Dataset & setup
 
