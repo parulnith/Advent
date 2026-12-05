@@ -1,0 +1,78 @@
+# Detecting Rare Cyberattacks in 10 Million Network Logs with TabPFN-4
+
+This is my entry for **Advent of TabPFN-4 (Day 1, Track 1: Apply it)**.
+
+The use case is network intrusion detection on real enterprise traffic logs using the **CSE-CIC-IDS2018** dataset (16.2 million network flows). In production network traffic, almost every connection is normal, while targeted attacks like **SQL injection**, **XSS**, and **web brute-force logins** appear only a few times per million rows. Missing even one of these attacks can lead to a data breach or service downtime. When models force you to shrink the dataset down to 100k rows, overall accuracy still looks close to 98.4%, which hides the fact that the rarest attacks barely appear in training.
+
+By passing all **10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** without sampling down to 100k, the average detection rate across the five rarest attack types went from **50.6%** at 100k flows to **83.6%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections went from **0 of 18** at 100k to **13 of 18** at 10M.
+
+![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
+
+- **Start here (no API key needed):** [`walkthrough.ipynb`](walkthrough.ipynb) shows the cleaned data sample, the `tabpfn_client` code, saved results, and all charts inline.
+- **Data download & cleaning script:** [`preprocess.py`](preprocess.py)
+- **Benchmark runner:** [`run.py`](run.py)
+
+## Dataset and setup
+
+I used the public **CSE-CIC-IDS2018** intrusion detection dataset ([UNB CIC overview](https://www.unb.ca/cic/datasets/ids-2018.html) | [public AWS Open Data mirror](https://registry.opendata.aws/cse-cic-ids2018/)), created by the Canadian Institute for Cybersecurity on a realistic AWS enterprise network (around 420 victim machines, 30 servers, and 50 attacker machines). Each row represents one network connection ("flow") summarized into numeric traffic statistics (destination port, protocol, flow duration, packet counts and sizes, inter-arrival times, and TCP flags) along with a `Label` (`Benign` or one of 14 attack types).
+
+Across all 10 daily CSV files (~6.9 GB total, 16,232,942 cleaned flows):
+
+| # | Capture Day File | Size | Cleaned Rows | Attacks Captured |
+|---|---|---:|---:|---|
+| 1 | `Wednesday-14-02-2018_TrafficForML_CICFlowMeter.csv` | 358 MB | 1,048,575 | `FTP-BruteForce`, `SSH-Bruteforce` |
+| 2 | `Thursday-15-02-2018_TrafficForML_CICFlowMeter.csv` | 376 MB | 1,048,575 | `DoS attacks-GoldenEye`, `DoS attacks-Slowloris` |
+| 3 | `Friday-16-02-2018_TrafficForML_CICFlowMeter.csv` | 334 MB | 1,048,574 | `DoS attacks-SlowHTTPTest`, `DoS attacks-Hulk` |
+| 4 | `Thuesday-20-02-2018_TrafficForML_CICFlowMeter.csv` | 4.05 GB | 7,948,747 | `DDoS attacks-LOIC-HTTP` |
+| 5 | `Wednesday-21-02-2018_TrafficForML_CICFlowMeter.csv` | 329 MB | 1,048,575 | `DDOS attack-LOIC-UDP`, `DDOS attack-HOIC` |
+| 6 | `Thursday-22-02-2018_TrafficForML_CICFlowMeter.csv` | 383 MB | 1,048,575 | `Brute Force -Web`, `Brute Force -XSS`, `SQL Injection` |
+| 7 | `Friday-23-02-2018_TrafficForML_CICFlowMeter.csv` | 383 MB | 1,048,575 | `Brute Force -Web`, `Brute Force -XSS`, `SQL Injection` |
+| 8 | `Wednesday-28-02-2018_TrafficForML_CICFlowMeter.csv` | 209 MB | 613,071 | `Infilteration` |
+| 9 | `Thursday-01-03-2018_TrafficForML_CICFlowMeter.csv` | 108 MB | 331,100 | `Infilteration` |
+| 10 | `Friday-02-03-2018_TrafficForML_CICFlowMeter.csv` | 352 MB | 1,048,575 | `Bot` |
+
+[`preprocess.py`](preprocess.py) downloads all 10 CSV files and cleans them using DuckDB. It removes duplicate mid-file header rows, converts `"Infinity"` and `"NaN"` strings to missing values, and drops IP, Flow ID, and timestamp columns along with 8 all-zero columns, leaving **70 numeric features**. It then creates a stratified 80/20 split (`seed=42`) of held-out flows from the same 10 capture days: a shuffled training pool capped at **10,000,000 rows** after the split, and a fixed **51,529-row** test set (40,000 uniform flows for realistic accuracy, plus up to 1,000 held-out flows per class so rare attacks keep their full test support).
+
+In realistic random slices of the training pool, here is how many times the rarest attacks appear:
+
+| Attack type | In 100k rows | In 500k rows | In 10M rows |
+|---|---:|---:|---:|
+| SQL Injection | 0 | 1 | 53 |
+| Brute Force -XSS | 1 | 10 | 140 |
+| Brute Force -Web | 2 | 18 | 364 |
+
+Every model was evaluated on the exact same held-out test set:
+- **Head-to-head at 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8).
+- **Scaling with TabPFN-4:** `100k`, `500k`, and all `10M` rows in the prepared training pool.
+
+## Results
+
+![Scaling and Speed](results/plots/01_scaling_and_speed.png)
+
+![Best-scale model comparison](results/plots/03_model_comparison_best_scale.png)
+
+### Accuracy, runtime, and hardware
+
+| Model | Train rows | Accuracy | Rare attacks caught (avg) | Upload / fit | Predict | Total time | Hardware |
+|---|---:|---:|---:|---:|---:|---:|---|
+| XGBoost (tuned) | 100,000 | 98.36% | 36.3% | 38.6s | 1.1s | 39.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 100,000 | 98.39% | 41.0% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 100,000 | 98.38% | 50.6% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
+| XGBoost (tuned) | 500,000 | 98.42% | 52.5% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 500,000 | 98.40% | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 500,000 | 98.42% | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
+| **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **83.6%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
+
+At the shared **500k** scale, TabPFN-4 is around **12x faster than TabPFN-3.5** in recorded total time (`43.1s` vs. `523.2s`) while catching **9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and it also outperforms tuned XGBoost by **19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows in the prepared training pool lifts rare-attack detection further to **83.6%**.
+
+*Timings:* Hosted totals combine client-side upload/fit (`time.perf_counter()`) with server-reported GPU prediction time (`last_predict_timings['predict_s']`). Local XGBoost fit and predict were timed with `time.perf_counter()` on Ubuntu 24.04 (2-core CPU, 8 GB RAM). Full raw outputs are saved in [`results/summary.csv`](results/summary.csv) and [`results/benchmark_results.json`](results/benchmark_results.json).
+
+## Rerun the benchmarks
+
+Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 7 benchmarks (ignoring saved JSON results while reusing any cached local Parquet files or server checkpoints unless deleted):
+
+```bash
+pip install -r requirements.txt
+export PRIORLABS_API_KEY="your_prior_labs_api_key"
+python run.py --fresh
+```
