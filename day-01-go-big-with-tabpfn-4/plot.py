@@ -13,7 +13,7 @@ PLOTS_DIR = Path("results/plots")
 STYLES = {
     "tabpfn_4": ("TabPFN-4 (API, default)", "#2563eb", "o", "-"),
     "tabpfn_3_5": ("TabPFN-3.5 (API, default)", "#0891b2", "s", "-."),
-    "xgboost_tuned": ("XGBoost (2-core CPU, tuned)", "#dc2626", "v", "--"),
+    "xgboost_tuned": ("XGBoost (2-core CPU, hand-tuned)", "#dc2626", "v", "--"),
 }
 
 
@@ -78,8 +78,8 @@ def make_plots():
 
         if col == "rare_caught_pct":
             ax.set_ylim(20, 100)
-            ax.annotate("Only TabPFN-4\nscales past 500k", xy=(500_000, 32), xytext=(1_800_000, 32),
-                        ha="center", va="center", fontsize=8.8, color="#475569",
+            ax.annotate("Head-to-head stops at 500k;\nTabPFN-4 scales to 10M", xy=(500_000, 32), xytext=(1_900_000, 32),
+                        ha="center", va="center", fontsize=8.5, color="#475569",
                         bbox=dict(boxstyle="round,pad=0.35", fc="#f8fafc", ec="#cbd5e1"))
         else:
             ax.set_yscale("log")
@@ -126,17 +126,17 @@ def make_plots():
 
     # 3. Head-to-head at 500k + TabPFN-4 scaled to 10M
     picks = [
-        ("xgboost_tuned", 500_000, "#dc2626"),
-        ("tabpfn_3_5", 500_000, "#0891b2"),
-        ("tabpfn_4", 500_000, "#60a5fa"),
-        ("tabpfn_4", 10_000_000, "#2563eb"),
+        ("xgboost_tuned", 500_000, "XGBoost (hand-tuned)\n2-core CPU, 500k", "#dc2626"),
+        ("tabpfn_3_5", 500_000, "TabPFN-3.5 (default)\nAPI, 500k", "#0891b2"),
+        ("tabpfn_4", 500_000, "TabPFN-4 (default)\nAPI, 500k", "#60a5fa"),
+        ("tabpfn_4", 10_000_000, "TabPFN-4 (default)\nAPI, 10M", "#2563eb"),
     ]
     rows_comp, colors_comp = [], []
-    for m, n, col in picks:
+    for m, n, lbl, col in picks:
         sub = df[(df["model"] == m) & (df["n_train"] == n)]
         if not sub.empty:
             rows_comp.append({
-                "Model": f"{STYLES[m][0]}\n({fmt_rows(n)} rows)",
+                "Model": lbl,
                 "Rare attacks caught (%)": sub.iloc[0]["rare_caught_pct"],
             })
             colors_comp.append(col)
