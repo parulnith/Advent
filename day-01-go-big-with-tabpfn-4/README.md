@@ -2,13 +2,15 @@
 
 This is my entry for **Advent of TabPFN-4 (Day 1, Track 1: Apply it)**.
 
-The use case is network intrusion detection on enterprise traffic logs using the public **CSE-CIC-IDS2018** dataset (16.2 million network flows). In enterprise network traffic, almost every connection is normal, while targeted attacks like SQL injection, XSS, and web brute-force logins appear only a few times per million rows. Missing even one of these attacks can lead to a data breach or service downtime. When models force you to shrink the dataset down to 100k rows, overall accuracy still looks close to 98.4%, which hides the fact that the rarest attacks barely appear in training.
+The use case is network intrusion detection on enterprise traffic logs using the public **CSE-CIC-IDS2018** dataset (16.2 million network flows). In enterprise traffic, almost every connection is normal, while targeted attacks like SQL injection, XSS, and web brute-force logins appear only a few times per million rows. Missing even one of these attacks can lead to a data breach or downtime. If a model forces you to sample the dataset down to 100k rows, overall accuracy still looks close to 98.4%, which hides the fact that the rarest attacks barely appear in training.
 
-By passing all **10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** without sampling down to 100k, the average detection rate across the five rarest attack types (`SQL Injection`, `Brute Force -XSS`, `Brute Force -Web`, `DDOS attack-LOIC-UDP`, and `DoS attacks-Slowloris`) went from **50.6%** at 100k flows to **83.5%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections went from **0 of 18** at 100k (and **7 of 18** at 1M) to **13 of 18** at 10M.
+Instead of sampling down to 100k rows, I passed all **10M rows** in the prepared training pool (TabPFN-4's 10M-row limit after the stratified split) directly to **TabPFN-4** with default settings. On the same held-out test set, average detection across the five rarest attacks (`SQL Injection`, `Brute Force -XSS`, `Brute Force -Web`, `DDOS attack-LOIC-UDP`, and `DoS attacks-Slowloris`) rose from **50.6%** at 100k rows to **83.5%** at 10M, while overall accuracy stayed near **98.4%**. SQL Injection detections went from **0 of 18** at 100k (and **7 of 18** at 1M) to **13 of 18** at 10M.
 
-At **1M rows** (TabPFN-3.5's maximum supported context), TabPFN-4 is **24x faster** than TabPFN-3.5 (`74.4s` vs. `29.4 min`) while catching more rare attacks (`81.7%` vs. `78.2%` vs. `61.1%` for hand-tuned XGBoost). Even more striking: **TabPFN-4 on 10M rows (`26.4 min`) finishes faster than TabPFN-3.5 on 1M rows (`29.4 min`)**.
+At **1M rows** (TabPFN-3.5's maximum context), TabPFN-4 is **24x faster** than TabPFN-3.5 (`74.4s` vs. `29.4 min`) and catches more rare attacks (`81.7%` vs. `78.2%`, and `61.1%` for hand-tuned XGBoost). On **10M rows**, TabPFN-4 (`26.4 min`) still finishes faster than TabPFN-3.5 on 1M rows (`29.4 min`).
 
-![Advent of TabPFN-4 Day 1 summary](results/plots/summary.gif)
+![Advent of TabPFN-4 Day 1 summary](results/plots/summary_card.png)
+
+*Pausable video version:* [`results/plots/summary.mp4`](results/plots/summary.mp4)
 
 - **Start here (no API key needed):** [`walkthrough.ipynb`](walkthrough.ipynb) shows the cleaned data sample, the `tabpfn_client` code, saved results, and all charts inline.
 - **Data download & cleaning script:** [`preprocess.py`](preprocess.py)
