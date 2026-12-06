@@ -11,14 +11,18 @@ RESULTS_PATH = Path("results/benchmark_results.json")
 PLOTS_DIR = Path("results/plots")
 
 STYLES = {
-    "tabpfn_4": ("TabPFN-4 (default)", "#2563eb", "o", "-"),
-    "tabpfn_3_5": ("TabPFN-3.5 (default)", "#0891b2", "s", "-."),
-    "xgboost_tuned": ("XGBoost (tuned)", "#dc2626", "v", "--"),
+    "tabpfn_4": ("TabPFN-4 (API, default)", "#2563eb", "o", "-"),
+    "tabpfn_3_5": ("TabPFN-3.5 (API, default)", "#0891b2", "s", "-."),
+    "xgboost_tuned": ("XGBoost (2-core CPU, tuned)", "#dc2626", "v", "--"),
 }
 
 
 def fmt_rows(n):
     return f"{n / 1_000_000:g}M" if n >= 1_000_000 else f"{n / 1_000:g}k"
+
+
+def fmt_time(s):
+    return f"{s / 60:.1f}m" if s >= 120 else f"{s:.0f}s"
 
 
 def make_plots():
@@ -37,21 +41,33 @@ def make_plots():
     ]).sort_values(["model", "n_train"])
 
     # 1. Scaling rare-attack detection and wall-clock time
-    sns.set_theme(style="whitegrid", font_scale=1.05)
-    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8), dpi=180)
+    sns.set_theme(style="whitegrid", font_scale=1.02)
+    fig, axes = plt.subplots(1, 2, figsize=(13.0, 5.0), dpi=180)
     sizes = sorted(df["n_train"].unique())
     ticks = [fmt_rows(s) for s in sizes]
 
     panels = [
         ("rare_caught_pct", "A. Rare Attacks Caught (avg across 5 rarest)", "Caught (%)"),
-        ("total_time_s", "B. Reported Fit + Predict Time", "Seconds (log scale)"),
+        ("total_time_s", "B. Reported Fit + Predict Time (lower is faster)", "Time (log scale)"),
     ]
     for ax, (col, title, ylabel) in zip(axes, panels):
-        for model, grp in df.groupby("model"):
-            label, color, marker, ls = STYLES.get(model, (model, "#4b5563", "o", "-"))
-            ax.plot(grp["n_train"], grp[col], label=label, color=color, marker=marker, ls=ls, lw=2.3, ms=7)
+        for model in ["tabpfn_4", "tabpfn_3_5", "xgboost_tuned"]:
+            grp = df[df["model"] == model]
+            if grp.empty:
+                continue
+            label, color, marker, ls = STYLES[model]
+            ax.plot(grp["n_train"], grp[col], label=label, color=color, marker=marker, ls=ls, lw=2.4, ms=7.5)
+            for _, row in grp.iterrows():
+                val = row[col]
+                txt = f"{val:.1f}%" if col == "rare_caught_pct" else fmt_time(val)
+                dy = 7 if model == "tabpfn_4" else (-14 if model == "xgboost_tuned" else 7)
+                if col == "total_time_s":
+                    dy = -15 if model == "tabpfn_4" else (7 if model == "tabpfn_3_5" else -15)
+                ax.annotate(txt, (row["n_train"], val), textcoords="offset points", xytext=(0, dy),
+                            ha="center", fontsize=8.8, fontweight="bold", color=color)
+
         ax.set_xscale("log")
-        ax.set_yscale("log") if col == "total_time_s" else ax.set_ylim(0, 100)
+        ax.set_xlim(70_000, 16_000_000)
         ax.xaxis.set_minor_locator(plt.NullLocator())
         ax.xaxis.set_minor_formatter(plt.NullFormatter())
         ax.set_xticks(sizes)
@@ -60,8 +76,20 @@ def make_plots():
         ax.set_ylabel(ylabel)
         ax.set_title(title, fontweight="bold")
 
+        if col == "rare_caught_pct":
+            ax.set_ylim(20, 100)
+            ax.annotate("Only TabPFN-4\nscales past 500k", xy=(500_000, 32), xytext=(1_800_000, 32),
+                        ha="center", va="center", fontsize=8.8, color="#475569",
+                        bbox=dict(boxstyle="round,pad=0.35", fc="#f8fafc", ec="#cbd5e1"))
+        else:
+            ax.set_yscale("log")
+            ax.set_ylim(8, 3200)
+            ax.yaxis.set_minor_locator(plt.NullLocator())
+            ax.set_yticks([15, 60, 300, 1800])
+            ax.set_yticklabels(["15s", "1 min", "5 min", "30 min"])
+
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=True, bbox_to_anchor=(0.5, -0.04))
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=True, bbox_to_anchor=(0.5, -0.05))
     fig.suptitle(f"CSE-CIC-IDS2018: Scaling from {ticks[0]} to {ticks[-1]} Network Flows", fontsize=13.5, fontweight="bold", y=1.02)
     plt.tight_layout(rect=[0, 0.06, 1, 0.98])
     fig.savefig(PLOTS_DIR / "01_scaling_and_speed.png", bbox_inches="tight")
