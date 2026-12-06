@@ -4,7 +4,9 @@ This is my entry for **Advent of TabPFN-4 (Day 1, Track 1: Apply it)**.
 
 The use case is network intrusion detection on enterprise traffic logs using the public **CSE-CIC-IDS2018** dataset (16.2 million network flows). In enterprise network traffic, almost every connection is normal, while targeted attacks like SQL injection, XSS, and web brute-force logins appear only a few times per million rows. Missing even one of these attacks can lead to a data breach or service downtime. When models force you to shrink the dataset down to 100k rows, overall accuracy still looks close to 98.4%, which hides the fact that the rarest attacks barely appear in training.
 
-By passing all **10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** without sampling down to 100k, the average detection rate across the five rarest attack types (`SQL Injection`, `Brute Force -XSS`, `Brute Force -Web`, `DDOS attack-LOIC-UDP`, and `DoS attacks-Slowloris`) went from **50.6%** at 100k flows to **83.5%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections went from **0 of 18** at 100k to **13 of 18** at 10M.
+By passing all **10M rows in the prepared training pool** (capped at TabPFN-4's 10M-row limit after the stratified split) directly into **TabPFN-4** without sampling down to 100k, the average detection rate across the five rarest attack types (`SQL Injection`, `Brute Force -XSS`, `Brute Force -Web`, `DDOS attack-LOIC-UDP`, and `DoS attacks-Slowloris`) went from **50.6%** at 100k flows to **83.5%** at 10M on the same held-out test set, while overall accuracy stayed near **98.4%**. **SQL Injection** detections went from **0 of 18** at 100k (and **7 of 18** at 1M) to **13 of 18** at 10M.
+
+At **1M rows** (TabPFN-3.5's maximum supported context), TabPFN-4 is **24x faster** than TabPFN-3.5 (`74.4s` vs. `29.4 min`) while catching more rare attacks (`81.7%` vs. `78.2%` vs. `61.1%` for hand-tuned XGBoost). Even more striking: **TabPFN-4 on 10M rows (`26.4 min`) finishes faster than TabPFN-3.5 on 1M rows (`29.4 min`)**.
 
 ![Advent of TabPFN-4 Day 1 summary](results/plots/summary.gif)
 
@@ -35,15 +37,15 @@ Across all 10 daily CSV files (~6.9 GB total, 16,232,942 cleaned flows):
 
 In realistic random slices of the training pool, here is how many times the three rarest attacks appear:
 
-| Attack type | In 100k rows | In 500k rows | In 10M rows |
-|---|---:|---:|---:|
-| SQL Injection | 0 | 1 | 53 |
-| Brute Force -XSS | 1 | 10 | 140 |
-| Brute Force -Web | 2 | 18 | 364 |
+| Attack type | In 100k rows | In 500k rows | In 1M rows | In 10M rows |
+|---|---:|---:|---:|---:|
+| SQL Injection | 0 | 1 | 4 | 53 |
+| Brute Force -XSS | 1 | 10 | 13 | 140 |
+| Brute Force -Web | 2 | 18 | 46 | 364 |
 
 Following the nested-slice benchmark structure from Prior Labs' [Get Started with TabPFN-4 cookbook](https://docs.priorlabs.ai/cookbook/tabpfn_4_vs_baselines), every model was evaluated on the exact same held-out test set:
-- **Head-to-head at 100k and 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a hand-tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8). I stopped the 3-way head-to-head at 500k rows (similar to Prior Labs' cookbook stopping at 400k): TabPFN-3.5 scales quadratically (already taking 8.7 min at 500k, and a 1M run exceeds the remaining 5M free monthly API credit budget), while local 2-core CPU XGBoost already took 3.6 min at 500k.
-- **Scaling with TabPFN-4:** `100k`, `500k`, and all `10M` rows in the prepared training pool.
+- **Head-to-head at 100k, 500k, and 1M rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a hand-tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8). 1M rows is TabPFN-3.5's maximum supported row limit (where it already took 29.4 min, while local 2-core CPU XGBoost took 7.9 min).
+- **Scaling with TabPFN-4:** `100k`, `500k`, `1M`, and all `10M` rows in the prepared training pool.
 
 ## Results
 
@@ -51,7 +53,7 @@ Following the nested-slice benchmark structure from Prior Labs' [Get Started wit
 
 ![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
-![Model comparison: same 500k rows vs TabPFN-4 at 10M](results/plots/03_model_comparison_best_scale.png)
+![Model comparison: same 1M rows vs TabPFN-4 at 10M](results/plots/03_model_comparison_best_scale.png)
 
 ### Accuracy, runtime, and hardware
 
@@ -61,11 +63,14 @@ Following the nested-slice benchmark structure from Prior Labs' [Get Started wit
 | TabPFN-3.5 (default) | 100,000 | 98.39% | 41.0% | 1.7s | 52.6s | 54.3s | Prior Labs API (`v3.5_default`) |
 | TabPFN-4 (default) | 100,000 | 98.38% | 50.6% | 3.9s | 11.7s | 15.5s | Prior Labs API (`v4_default`) |
 | XGBoost (hand-tuned) | 500,000 | 98.42% | 52.5% | 212.3s | 1.3s | 213.7s | Local CPU (2 cores, x86_64) |
-| TabPFN-3.5 (default) | 500,000 | 98.40% | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
+| TabPFN-3.5 (default) | 500,000 | 98.41% | 62.8% | 7.2s | 516.0s | 523.2s | Prior Labs API (`v3.5_default`) |
 | TabPFN-4 (default) | 500,000 | 98.42% | 71.9% | 10.0s | 33.1s | 43.1s | Prior Labs API (`v4_default`) |
+| XGBoost (hand-tuned) | 1,000,000 | 98.41% | 61.1% | 471.4s | 1.5s | 7.9 min | Local CPU (2 cores, x86_64) |
+| TabPFN-3.5 (default) | 1,000,000 | 98.41% | 78.2% | 10.4s | 1,752.9s | 29.4 min | Prior Labs API (`v3.5_default`) |
+| TabPFN-4 (default) | 1,000,000 | 98.41% | 81.7% | 15.2s | 59.2s | 74.4s | Prior Labs API (`v4_default`) |
 | **TabPFN-4 (default)** | **10,000,000** | **98.42%** | **83.5%** | **99.9s** | **1,482.2s** | **26.4 min** | Prior Labs API (`v4_default`) |
 
-At the shared **500k** scale, TabPFN-4 is around **12x faster than TabPFN-3.5** in recorded total time (`43.1s` vs. `523.2s`) while catching **9.1 points** more rare attacks (`71.9%` vs. `62.8%`), and it also outperforms hand-tuned XGBoost by **19.4 points** (`71.9%` vs. `52.5%`). Scaling TabPFN-4 to all **10M** rows in the prepared training pool lifts rare-attack detection further to **83.5%**.
+At **1M rows** (TabPFN-3.5's limit), TabPFN-4 is **24x faster than TabPFN-3.5** (`74.4s` vs. `29.4 min`) while catching **3.5 points** more rare attacks (`81.7%` vs. `78.2%`), and it outperforms hand-tuned XGBoost by **20.6 points** (`81.7%` vs. `61.1%`, where XGBoost still catches `0 of 18` SQL Injections). Scaling TabPFN-4 to all **10M** rows lifts rare-attack detection further to **83.5%** (and SQL Injection from `7 of 18` to `13 of 18`), while still finishing faster than TabPFN-3.5 took on 1M rows (`26.4 min` vs. `29.4 min`).
 
 *Timings:* Hosted totals combine client-side upload/fit (`time.perf_counter()`) with server-reported GPU prediction time (`last_predict_timings['predict_s']`). Local XGBoost fit and predict were timed with `time.perf_counter()` on Ubuntu 24.04 (2-core CPU, ~8 GB RAM). Full raw outputs are saved in [`results/summary.csv`](results/summary.csv) and [`results/benchmark_results.json`](results/benchmark_results.json).
 
@@ -73,11 +78,11 @@ At the shared **500k** scale, TabPFN-4 is around **12x faster than TabPFN-3.5** 
 
 - **Same-window split:** The held-out test set is drawn via a stratified random split across the same 10 capture days. Detection rates would likely be lower on future capture days or unseen network topologies.
 - **Known dataset labeling noise:** CSE-CIC-IDS2018 contains known CICFlowMeter labeling quirks (for example, [`results/sample_flows.csv`](results/sample_flows.csv) includes a row labeled `Brute Force -Web` on UDP port 500).
-- **Baseline scope:** XGBoost uses hand-picked settings (`max_delta_step=1`, 200 trees, depth 8) on 2 CPU cores rather than an exhaustive GPU hyperparameter search, and the 3-way head-to-head stops at 500k rows.
+- **Baseline scope:** XGBoost uses hand-picked settings (`max_delta_step=1`, 200 trees, depth 8) on 2 CPU cores rather than an exhaustive GPU hyperparameter search, and stops at 1M rows to match TabPFN-3.5's context limit.
 
 ## Rerun the benchmarks
 
-Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 7 benchmarks (ignoring saved JSON results while reusing any cached local Parquet files or server checkpoints unless deleted):
+Because the saved runs are checked into `results/benchmark_results.json`, `python run.py` skips completed runs by default and regenerates the plots. To rerun all 10 benchmarks (ignoring saved JSON results while reusing any cached local Parquet files or server checkpoints unless deleted):
 
 ```bash
 pip install -r requirements.txt

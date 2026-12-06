@@ -31,11 +31,14 @@ RARE_ATTACKS = [
 EXPERIMENT_PLAN = [
     ("tabpfn_4", 100_000),
     ("tabpfn_4", 500_000),
+    ("tabpfn_4", 1_000_000),
     ("tabpfn_4", 10_000_000),
     ("tabpfn_3_5", 100_000),
     ("tabpfn_3_5", 500_000),
+    ("tabpfn_3_5", 1_000_000),
     ("xgboost_tuned", 100_000),
     ("xgboost_tuned", 500_000),
+    ("xgboost_tuned", 1_000_000),
 ]
 
 
