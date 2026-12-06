@@ -42,7 +42,7 @@ In realistic random slices of the training pool, here is how many times the thre
 | Brute Force -Web | 2 | 18 | 364 |
 
 Following the nested-slice benchmark structure from Prior Labs' [Get Started with TabPFN-4 cookbook](https://docs.priorlabs.ai/cookbook/tabpfn_4_vs_baselines), every model was evaluated on the exact same held-out test set:
-- **Head-to-head at 100k and 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a hand-tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8). I stopped the 3-way head-to-head at 500k to stay within time and API credit limits (TabPFN-3.5 supports up to 1M rows, not 10M, and already took 8.7 min at 500k; local 2-core CPU XGBoost already took 3.6 min at 500k).
+- **Head-to-head at 100k and 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a hand-tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8). I stopped the 3-way head-to-head at 500k rows (similar to Prior Labs' cookbook stopping at 400k): TabPFN-3.5 scales quadratically (already taking 8.7 min at 500k, and a 1M run exceeds the remaining 5M free monthly API credit budget), while local 2-core CPU XGBoost already took 3.6 min at 500k.
 - **Scaling with TabPFN-4:** `100k`, `500k`, and all `10M` rows in the prepared training pool.
 
 ## Results
