@@ -51,7 +51,7 @@ Every model was evaluated on the exact same held-out test set:
 
 ![Rare attacks caught by TabPFN-4](results/plots/02_rare_attacks_by_scale.png)
 
-![Best-scale model comparison](results/plots/03_model_comparison_best_scale.png)
+![Model comparison: same 500k rows vs TabPFN-4 at 10M](results/plots/03_model_comparison_best_scale.png)
 
 ### Accuracy, runtime, and hardware
 
