@@ -96,22 +96,32 @@ def make_plots():
     fig.savefig(PLOTS_DIR / "02_rare_attacks_by_scale.png", bbox_inches="tight")
     plt.close(fig)
 
-    # 3. Best-scale model comparison on rare attacks caught (%)
-    order = ["xgboost_tuned", "tabpfn_3_5", "tabpfn_4"]
-    best_by_model = {m: grp.iloc[-1] for m, grp in df.groupby("model")}
-    comp_df = pd.DataFrame([
-        {
-            "Model": f"{STYLES[m][0]}\n({fmt_rows(int(best_by_model[m]['n_train']))})",
-            "Rare attacks caught (%)": best_by_model[m]["rare_caught_pct"],
-        }
-        for m in order
-        if m in best_by_model
-    ])
-    fig, ax = plt.subplots(figsize=(8.6, 4.8), dpi=180)
-    bars = ax.bar(comp_df["Model"], comp_df["Rare attacks caught (%)"], color=["#dc2626", "#0891b2", "#2563eb"], width=0.52)
-    ax.set_ylim(0, 102)
+    # 3. Head-to-head at 500k + TabPFN-4 scaled to 10M
+    picks = [
+        ("xgboost_tuned", 500_000, "#dc2626"),
+        ("tabpfn_3_5", 500_000, "#0891b2"),
+        ("tabpfn_4", 500_000, "#60a5fa"),
+        ("tabpfn_4", 10_000_000, "#2563eb"),
+    ]
+    rows_comp, colors_comp = [], []
+    for m, n, col in picks:
+        sub = df[(df["model"] == m) & (df["n_train"] == n)]
+        if not sub.empty:
+            rows_comp.append({
+                "Model": f"{STYLES[m][0]}\n({fmt_rows(n)} rows)",
+                "Rare attacks caught (%)": sub.iloc[0]["rare_caught_pct"],
+            })
+            colors_comp.append(col)
+    comp_df = pd.DataFrame(rows_comp)
+
+    fig, ax = plt.subplots(figsize=(9.6, 5.0), dpi=180)
+    bars = ax.bar(comp_df["Model"], comp_df["Rare attacks caught (%)"], color=colors_comp, width=0.52)
+    ax.axvline(2.5, color="#94a3b8", linestyle="--", linewidth=1.3)
+    ax.text(1.0, 99, "Head-to-head on the same 500k rows", ha="center", va="top", fontsize=9.8, fontweight="bold", color="#334155")
+    ax.text(3.0, 99, "Scaled to 10M", ha="center", va="top", fontsize=9.8, fontweight="bold", color="#1d4ed8")
+    ax.set_ylim(0, 108)
     ax.set_ylabel("Rare Attacks Caught (avg %)")
-    ax.set_title("Best-Scale Comparison: Rare Attacks Caught (Overall Accuracy ~98.4% for all 3)", fontweight="bold", pad=14)
+    ax.set_title("Model Comparison: Same 500k Rows vs TabPFN-4 at 10M (Overall Accuracy ~98.4% for all)", fontweight="bold", pad=14)
     ax.bar_label(bars, fmt="%.1f%%", fontsize=10.5, fontweight="bold", padding=4)
     plt.tight_layout()
     fig.savefig(PLOTS_DIR / "03_model_comparison_best_scale.png", bbox_inches="tight")

@@ -42,7 +42,7 @@ In realistic random slices of the training pool, here is how many times the rare
 | Brute Force -Web | 2 | 18 | 364 |
 
 Every model was evaluated on the exact same held-out test set:
-- **Head-to-head at 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8).
+- **Head-to-head at 500k rows:** **TabPFN-4** (`v4_default`, hosted API), **TabPFN-3.5** (`v3.5_default`, hosted API), and a tuned local CPU **XGBoost** (`max_delta_step=1`, 200 trees, depth 8). 500k is the shared ceiling for the 3-way comparison, since TabPFN-3.5 does not support 10M rows (and already took 8.7 min at 500k) and local 2-core CPU XGBoost already took 3.6 min at 500k.
 - **Scaling with TabPFN-4:** `100k`, `500k`, and all `10M` rows in the prepared training pool.
 
 ## Results
